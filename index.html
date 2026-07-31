@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STARFALL: Nova Command</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🚀</text></svg>" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- 3D canvas is injected here by the renderer -->
+  <div id="game-root"></div>
+
+  <!-- ============ HUD (in-mission overlay) ============ -->
+  <div id="hud" class="hidden">
+    <div id="crosshair">
+      <span class="ch ch-t"></span>
+      <span class="ch ch-b"></span>
+      <span class="ch ch-l"></span>
+      <span class="ch ch-r"></span>
+      <span class="ch ch-dot"></span>
+    </div>
+
+    <div id="hitmarker"></div>
+    <div id="damage-vignette"></div>
+
+    <div id="hud-top">
+      <div id="objective">
+        <span class="label">OBJECTIVE</span>
+        <span id="objective-text">Eliminate the hostiles</span>
+      </div>
+      <div id="wave-info">
+        <span class="label">SECTOR</span>
+        <span id="planet-name">—</span>
+        <span class="label">WAVE</span>
+        <span id="wave-num">1</span>
+        <span class="label">HOSTILES</span>
+        <span id="enemies-left">0</span>
+      </div>
+    </div>
+
+    <div id="radar">
+      <div id="radar-sweep"></div>
+      <div id="radar-blips"></div>
+      <div id="radar-player"></div>
+    </div>
+
+    <div id="hud-bottom">
+      <div id="health-block">
+        <div class="stat-label">ARMOR / HEALTH</div>
+        <div id="health-bar-outer"><div id="health-bar"></div></div>
+        <div id="health-num">100</div>
+      </div>
+      <div id="ammo-block">
+        <div id="weapon-name">PULSE RIFLE</div>
+        <div id="ammo-count"><span id="ammo-mag">30</span><span class="ammo-sep">/</span><span id="ammo-reserve">120</span></div>
+        <div id="reloading" class="hidden">RELOADING…</div>
+      </div>
+      <div id="score-block">
+        <div class="stat-label">CREDITS</div>
+        <div id="score-num">0</div>
+      </div>
+    </div>
+
+    <div id="killfeed"></div>
+    <div id="toast"></div>
+  </div>
+
+  <!-- ============ Boot / Loading ============ -->
+  <div id="loading" class="screen">
+    <div class="loading-inner">
+      <h1 class="logo">STARFALL</h1>
+      <p class="subtitle">NOVA COMMAND</p>
+      <div class="spinner"></div>
+      <p id="loading-text">Initializing systems…</p>
+    </div>
+  </div>
+
+  <!-- ============ Main Menu ============ -->
+  <div id="menu" class="screen hidden">
+    <div class="menu-inner">
+      <h1 class="logo">STARFALL</h1>
+      <p class="subtitle">NOVA COMMAND — A Deep-Space Combat Expedition</p>
+      <div class="menu-buttons">
+        <button id="btn-start" class="btn btn-primary">DEPLOY</button>
+        <button id="btn-howto" class="btn">BRIEFING</button>
+      </div>
+      <div id="howto" class="howto hidden">
+        <h3>MISSION BRIEFING</h3>
+        <div class="controls-grid">
+          <div><kbd>W A S D</kbd> Move</div>
+          <div><kbd>Mouse</kbd> Look</div>
+          <div><kbd>Left Click</kbd> Fire</div>
+          <div><kbd>Right Click</kbd> Aim</div>
+          <div><kbd>R</kbd> Reload</div>
+          <div><kbd>Shift</kbd> Sprint</div>
+          <div><kbd>Space</kbd> Jump</div>
+          <div><kbd>1 2</kbd> Switch Weapon</div>
+          <div><kbd>Q</kbd> Grenade</div>
+          <div><kbd>Esc</kbd> Pause</div>
+        </div>
+        <p class="brief-text">
+          Commander, the Nova fleet has fallen. Drop onto hostile worlds, clear
+          each sector wave by wave, then jump to the next planet on the star map.
+          Survive. Explore. Reclaim the frontier.
+        </p>
+      </div>
+      <p class="hint">Best played in fullscreen with sound on.</p>
+    </div>
+  </div>
+
+  <!-- ============ Star Map (planet selection / travel) ============ -->
+  <div id="starmap" class="screen hidden">
+    <div class="starmap-inner">
+      <h2>STAR MAP — SELECT DESTINATION</h2>
+      <p class="starmap-sub">Choose a world to explore. Each is deadlier than the last.</p>
+      <div id="planet-list"></div>
+      <div class="starmap-footer">
+        <div id="starmap-stats"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Pause ============ -->
+  <div id="pause" class="screen hidden">
+    <div class="menu-inner">
+      <h2>PAUSED</h2>
+      <div class="menu-buttons">
+        <button id="btn-resume" class="btn btn-primary">RESUME</button>
+        <button id="btn-map" class="btn">STAR MAP</button>
+        <button id="btn-quit" class="btn">ABANDON MISSION</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Between-wave / cleared ============ -->
+  <div id="cleared" class="screen hidden">
+    <div class="menu-inner">
+      <h2 id="cleared-title">SECTOR SECURED</h2>
+      <p id="cleared-text"></p>
+      <div class="menu-buttons">
+        <button id="btn-next-wave" class="btn btn-primary">CONTINUE</button>
+        <button id="btn-return-map" class="btn">RETURN TO SHIP</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Death / Game Over ============ -->
+  <div id="gameover" class="screen hidden">
+    <div class="menu-inner">
+      <h2 class="danger">K.I.A.</h2>
+      <p id="gameover-stats"></p>
+      <div class="menu-buttons">
+        <button id="btn-respawn" class="btn btn-primary">REDEPLOY</button>
+        <button id="btn-menu" class="btn">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Fatal error overlay ============ -->
+  <div id="fatal" class="screen hidden">
+    <div class="menu-inner">
+      <h2 class="danger">SYSTEM FAILURE</h2>
+      <pre id="fatal-msg"></pre>
+      <p class="hint">Reload the page to try again.</p>
+    </div>
+  </div>
+
+  <!-- Three.js (vendored, offline-capable UMD global) -->
+  <script src="vendor/three.min.js"></script>
+
+  <!-- Game modules (load order matters: they attach to window.GAME) -->
+  <script src="js/util.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/hud.js"></script>
+  <script src="js/weapons.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/enemies.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

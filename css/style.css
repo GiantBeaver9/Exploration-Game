@@ -1,0 +1,252 @@
+/* ===================================================================
+   STARFALL: Nova Command — UI / HUD styling
+   =================================================================== */
+
+:root {
+  --accent: #46e6ff;
+  --accent-dim: #1b7a8a;
+  --danger: #ff3b5c;
+  --warn: #ffcc44;
+  --good: #55ff88;
+  --bg: #05070d;
+  --panel: rgba(8, 16, 26, 0.72);
+  --panel-line: rgba(70, 230, 255, 0.35);
+  --font: "Rajdhani", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  color: #cfeffb;
+  font-family: var(--font);
+  user-select: none;
+  cursor: default;
+}
+
+#game-root { position: fixed; inset: 0; z-index: 0; }
+#game-root canvas { display: block; }
+
+.hidden { display: none !important; }
+
+/* ---------------- Screens (menus / overlays) ---------------- */
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(20, 40, 70, 0.55), rgba(2, 4, 10, 0.96) 70%),
+    #02040a;
+  text-align: center;
+}
+
+.logo {
+  font-size: clamp(48px, 10vw, 120px);
+  letter-spacing: 14px;
+  font-weight: 700;
+  color: #eafcff;
+  text-shadow: 0 0 24px rgba(70, 230, 255, 0.8), 0 0 60px rgba(70, 230, 255, 0.4);
+  margin-bottom: 4px;
+}
+.subtitle {
+  color: var(--accent);
+  letter-spacing: 6px;
+  font-size: clamp(12px, 2vw, 20px);
+  text-transform: uppercase;
+  margin-bottom: 34px;
+  opacity: 0.9;
+}
+
+.menu-inner, .loading-inner, .starmap-inner { max-width: 900px; padding: 30px; }
+
+.menu-buttons { display: flex; flex-direction: column; gap: 14px; align-items: center; margin-top: 10px; }
+
+.btn {
+  font-family: var(--font);
+  font-weight: 700;
+  letter-spacing: 3px;
+  font-size: 18px;
+  color: var(--accent);
+  background: rgba(10, 26, 40, 0.6);
+  border: 1px solid var(--panel-line);
+  padding: 14px 46px;
+  min-width: 300px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-transform: uppercase;
+}
+.btn:hover { background: rgba(70, 230, 255, 0.18); color: #eafcff; box-shadow: 0 0 20px rgba(70, 230, 255, 0.5); transform: translateY(-1px); }
+.btn-primary { background: rgba(70, 230, 255, 0.16); color: #eafcff; border-color: var(--accent); }
+.btn-primary:hover { background: rgba(70, 230, 255, 0.35); }
+
+.danger { color: var(--danger); text-shadow: 0 0 24px rgba(255, 59, 92, 0.7); letter-spacing: 8px; }
+h2 { font-size: clamp(30px, 6vw, 64px); letter-spacing: 8px; margin-bottom: 16px; color: #eafcff; }
+h3 { letter-spacing: 4px; color: var(--accent); margin-bottom: 14px; }
+.hint { margin-top: 24px; color: #6a8296; letter-spacing: 2px; font-size: 13px; }
+
+/* Briefing / how-to */
+.howto { margin-top: 26px; border: 1px solid var(--panel-line); padding: 22px; background: var(--panel); }
+.controls-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 40px; text-align: left; font-size: 16px; letter-spacing: 1px;
+}
+kbd {
+  display: inline-block; min-width: 34px; text-align: center;
+  background: #0c1c2c; border: 1px solid var(--panel-line); border-radius: 4px;
+  padding: 2px 8px; margin-right: 10px; color: var(--accent); font-family: monospace; font-weight: 700;
+}
+.brief-text { margin-top: 20px; line-height: 1.6; color: #9fc4d6; text-align: left; }
+
+/* ---------------- Loading ---------------- */
+.spinner {
+  width: 54px; height: 54px; margin: 26px auto;
+  border: 4px solid rgba(70, 230, 255, 0.2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+#loading-text { color: var(--accent); letter-spacing: 3px; }
+
+/* ---------------- Star Map ---------------- */
+.starmap-inner { max-width: 1100px; width: 92%; }
+.starmap-inner h2 { font-size: clamp(24px, 4vw, 44px); }
+.starmap-sub { color: #7fa6bc; letter-spacing: 2px; margin-bottom: 26px; }
+#planet-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px; }
+.planet-card {
+  border: 1px solid var(--panel-line);
+  background: var(--panel);
+  padding: 20px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: left;
+  position: relative;
+  overflow: hidden;
+}
+.planet-card:hover { transform: translateY(-4px); box-shadow: 0 8px 30px rgba(70, 230, 255, 0.35); border-color: var(--accent); }
+.planet-card.locked { opacity: 0.4; cursor: not-allowed; }
+.planet-card.locked:hover { transform: none; box-shadow: none; border-color: var(--panel-line); }
+.planet-card.cleared::after {
+  content: "CLEARED"; position: absolute; top: 12px; right: -34px;
+  background: var(--good); color: #04240f; font-weight: 700; letter-spacing: 2px;
+  font-size: 11px; padding: 3px 40px; transform: rotate(45deg);
+}
+.planet-orb { width: 64px; height: 64px; border-radius: 50%; margin-bottom: 14px; box-shadow: inset -12px -8px 24px rgba(0,0,0,0.6), 0 0 26px rgba(70,230,255,0.3); }
+.planet-card h4 { font-size: 22px; letter-spacing: 3px; color: #eafcff; margin-bottom: 6px; }
+.planet-meta { font-size: 13px; color: #8fb2c6; line-height: 1.7; }
+.planet-meta b { color: var(--accent); }
+.starmap-footer { margin-top: 28px; }
+#starmap-stats { color: #7fa6bc; letter-spacing: 2px; }
+
+/* ===================================================================
+   HUD (during mission)
+   =================================================================== */
+#hud { position: fixed; inset: 0; z-index: 20; pointer-events: none; font-weight: 600; }
+
+/* Crosshair */
+#crosshair {
+  position: absolute; left: 50%; top: 50%; width: 40px; height: 40px;
+  transform: translate(-50%, -50%);
+  transition: transform 0.08s ease;
+}
+#crosshair.wide { transform: translate(-50%, -50%) scale(1.7); }
+.ch { position: absolute; background: rgba(230, 255, 255, 0.85); box-shadow: 0 0 3px rgba(0,0,0,0.8); }
+.ch-t, .ch-b { left: 50%; width: 2px; height: 8px; margin-left: -1px; }
+.ch-l, .ch-r { top: 50%; height: 2px; width: 8px; margin-top: -1px; }
+.ch-t { top: 2px; } .ch-b { bottom: 2px; } .ch-l { left: 2px; } .ch-r { right: 2px; }
+.ch-dot { left: 50%; top: 50%; width: 2px; height: 2px; margin: -1px 0 0 -1px; background: var(--accent); }
+
+/* Hitmarker */
+#hitmarker {
+  position: absolute; left: 50%; top: 50%; width: 22px; height: 22px;
+  transform: translate(-50%, -50%) rotate(45deg); opacity: 0;
+}
+#hitmarker::before, #hitmarker::after {
+  content: ""; position: absolute; background: #fff;
+}
+#hitmarker::before { left: 50%; top: 0; width: 2px; height: 100%; margin-left: -1px; }
+#hitmarker::after { top: 50%; left: 0; height: 2px; width: 100%; margin-top: -1px; }
+#hitmarker.show { animation: hm 0.24s ease-out; }
+#hitmarker.kill::before, #hitmarker.kill::after { background: var(--danger); }
+@keyframes hm { 0% { opacity: 1; transform: translate(-50%,-50%) rotate(45deg) scale(1.6); } 100% { opacity: 0; transform: translate(-50%,-50%) rotate(45deg) scale(1); } }
+
+/* Damage vignette */
+#damage-vignette {
+  position: absolute; inset: 0; opacity: 0;
+  box-shadow: inset 0 0 200px 40px rgba(255, 30, 50, 0.9);
+  transition: opacity 0.4s ease;
+}
+#damage-vignette.hit { opacity: 1; transition: opacity 0.05s; }
+
+/* Top bar */
+#hud-top { position: absolute; top: 18px; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 26px; }
+#objective, #wave-info { background: var(--panel); border: 1px solid var(--panel-line); padding: 8px 16px; letter-spacing: 2px; }
+.label { color: var(--accent); font-size: 11px; opacity: 0.8; margin-right: 6px; }
+#objective-text { color: #eafcff; font-size: 15px; }
+#wave-info { display: flex; gap: 8px; align-items: baseline; }
+#wave-info span:not(.label) { color: #eafcff; font-size: 18px; margin-right: 12px; }
+#planet-name { color: var(--warn) !important; }
+#enemies-left { color: var(--danger) !important; }
+
+/* Radar */
+#radar {
+  position: absolute; top: 74px; right: 26px; width: 150px; height: 150px;
+  border-radius: 50%; border: 1px solid var(--panel-line);
+  background: radial-gradient(circle, rgba(10,40,50,0.6), rgba(4,12,20,0.85));
+  overflow: hidden;
+}
+#radar::before, #radar::after { content:""; position:absolute; background: rgba(70,230,255,0.15); }
+#radar::before { left: 50%; top: 0; bottom: 0; width: 1px; }
+#radar::after { top: 50%; left: 0; right: 0; height: 1px; }
+#radar-sweep {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(70,230,255,0.35), rgba(70,230,255,0) 40%);
+  animation: sweep 2.4s linear infinite;
+}
+@keyframes sweep { to { transform: rotate(360deg); } }
+#radar-player { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--good); border-radius: 50%; box-shadow: 0 0 6px var(--good); }
+.blip { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; background: var(--danger); border-radius: 50%; box-shadow: 0 0 6px var(--danger); }
+.blip.obj { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+
+/* Bottom bar */
+#hud-bottom { position: absolute; bottom: 22px; left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 30px; }
+.stat-label { color: var(--accent); font-size: 11px; letter-spacing: 3px; opacity: 0.8; margin-bottom: 4px; }
+
+#health-block { min-width: 260px; }
+#health-bar-outer { width: 260px; height: 16px; background: rgba(0,0,0,0.5); border: 1px solid var(--panel-line); overflow: hidden; }
+#health-bar { height: 100%; width: 100%; background: linear-gradient(90deg, var(--good), #2fd4ff); transition: width 0.2s ease, background 0.2s; }
+#health-bar.low { background: linear-gradient(90deg, var(--danger), var(--warn)); }
+#health-num { color: #eafcff; font-size: 28px; margin-top: 2px; }
+
+#ammo-block { text-align: center; }
+#weapon-name { color: var(--accent); letter-spacing: 3px; font-size: 15px; }
+#ammo-count { font-size: 40px; color: #eafcff; letter-spacing: 2px; }
+.ammo-sep { color: #4a6678; margin: 0 4px; }
+#ammo-reserve { color: #7fa6bc; font-size: 26px; }
+#reloading { color: var(--warn); letter-spacing: 3px; animation: blink 0.7s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.3; } }
+
+#score-block { text-align: right; min-width: 160px; }
+#score-num { font-size: 30px; color: var(--warn); }
+
+/* Killfeed */
+#killfeed { position: absolute; top: 74px; left: 26px; display: flex; flex-direction: column; gap: 6px; }
+.kill-entry { background: var(--panel); border-left: 3px solid var(--danger); padding: 5px 12px; letter-spacing: 2px; font-size: 14px; color: #eafcff; animation: slidein 0.25s ease; }
+.kill-entry b { color: var(--accent); }
+@keyframes slidein { from { transform: translateX(-30px); opacity: 0; } }
+
+/* Center toast (wave start, pickups) */
+#toast {
+  position: absolute; left: 50%; top: 26%; transform: translateX(-50%);
+  color: #eafcff; letter-spacing: 6px; font-size: 32px; text-align: center;
+  text-shadow: 0 0 20px rgba(70,230,255,0.7); opacity: 0; pointer-events: none;
+}
+#toast.show { animation: toast 2.2s ease; }
+@keyframes toast { 0% { opacity: 0; transform: translateX(-50%) translateY(10px); } 15%,70% { opacity: 1; transform: translateX(-50%) translateY(0); } 100% { opacity: 0; } }
+#toast .sub { display: block; font-size: 16px; letter-spacing: 3px; color: var(--accent); margin-top: 8px; }

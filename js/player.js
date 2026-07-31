@@ -1,0 +1,296 @@
+/* ===================================================================
+   player.js — first-person controller: look, move, shoot, health
+   =================================================================== */
+(function (G) {
+  "use strict";
+  var THREE = window.THREE;
+
+  var EYE = 1.7;          // eye height above feet
+  var RADIUS = 0.6;       // player collision radius
+  var MAX_HP = 100;
+
+  function Player() {
+    this.camera = null;
+    this.yaw = 0;
+    this.pitch = 0;
+    this.pos = new THREE.Vector3(0, EYE, 0);
+    this.vel = new THREE.Vector3(0, 0, 0);
+    this.onGround = true;
+    this.hp = MAX_HP;
+    this.maxHp = MAX_HP;
+    this.alive = true;
+    this.grenades = 3;
+    this.grenadeObjs = [];
+    this._wasFiring = false;
+    this._wasRegen = 0;
+    this.raycaster = new THREE.Raycaster();
+  }
+
+  Player.prototype.init = function (camera) {
+    this.camera = camera;
+    this.camera.rotation.order = "YXZ";
+  };
+
+  Player.prototype.reset = function (spawnX, spawnZ) {
+    this.yaw = 0; this.pitch = 0;
+    this.pos.set(spawnX || 0, EYE + G.world.groundHeight(spawnX || 0, spawnZ || 0), spawnZ || 0);
+    this.vel.set(0, 0, 0);
+    this.onGround = true;
+    this.hp = MAX_HP; this.alive = true;
+    this.grenades = 3;
+    this._wasFiring = false; this._wasRegen = 0;
+    this._clearGrenades();
+    G.hud.setHealth(this.hp, this.maxHp);
+  };
+
+  Player.prototype._clearGrenades = function () {
+    var self = this;
+    this.grenadeObjs.forEach(function (g) { G.game.scene.remove(g.mesh); g.mesh.geometry.dispose(); g.mesh.material.dispose(); });
+    this.grenadeObjs = [];
+  };
+
+  Player.prototype.damage = function (amount) {
+    if (!this.alive) return;
+    this.hp -= amount;
+    this._wasRegen = 0; // reset regen delay
+    G.hud.damage();
+    G.audio.hurt();
+    if (this.hp <= 0) {
+      this.hp = 0;
+      this.alive = false;
+      G.hud.setHealth(0, this.maxHp);
+      G.bus.emit("player-died");
+      return;
+    }
+    G.hud.setHealth(this.hp, this.maxHp);
+  };
+
+  Player.prototype.heal = function (amount) {
+    this.hp = Math.min(this.maxHp, this.hp + amount);
+    G.hud.setHealth(this.hp, this.maxHp);
+  };
+
+  // Apply accumulated mouse-look
+  Player.prototype._applyLook = function () {
+    var look = G.input.consumeLook();
+    this.yaw -= look.dx * G.input.sensitivity * (G.weapons.ads ? 0.55 : 1);
+    this.pitch -= look.dy * G.input.sensitivity * (G.weapons.ads ? 0.55 : 1);
+    var lim = Math.PI / 2 - 0.05;
+    this.pitch = G.util.clamp(this.pitch, -lim, lim);
+  };
+
+  Player.prototype.update = function (dt) {
+    if (!this.alive) return;
+    var inp = G.input;
+
+    this._applyLook();
+
+    // --- Movement input relative to yaw ---
+    var forward = (inp.isDown("KeyW") ? 1 : 0) - (inp.isDown("KeyS") ? 1 : 0);
+    var strafe = (inp.isDown("KeyD") ? 1 : 0) - (inp.isDown("KeyA") ? 1 : 0);
+    var sprint = inp.isDown("ShiftLeft") || inp.isDown("ShiftRight");
+    var baseSpeed = G.weapons.ads ? 4.5 : (sprint ? 11 : 7);
+
+    // Direction vectors on the XZ plane
+    var sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
+    // forward is -z in three.js
+    var dirX = (-sinY * forward) + (cosY * strafe);
+    var dirZ = (-cosY * forward) + (-sinY * strafe);
+    var len = Math.hypot(dirX, dirZ);
+    if (len > 0.0001) { dirX /= len; dirZ /= len; }
+
+    this.vel.x = dirX * baseSpeed;
+    this.vel.z = dirZ * baseSpeed;
+
+    // --- Jump / gravity ---
+    var gravity = (G.world.planet ? G.world.planet.gravity : 22);
+    if (this.onGround && inp.isDown("Space")) {
+      this.vel.y = Math.sqrt(2 * gravity * 2.4); // jump height ~2.4
+      this.onGround = false;
+      G.audio.jump();
+    }
+    if (!this.onGround) this.vel.y -= gravity * dt;
+
+    // Integrate
+    var nx = this.pos.x + this.vel.x * dt;
+    var nz = this.pos.z + this.vel.z * dt;
+    var col = G.world.collide(nx, nz, RADIUS);
+    this.pos.x = col.x; this.pos.z = col.z;
+
+    this.pos.y += this.vel.y * dt;
+    var groundY = G.world.groundHeight(this.pos.x, this.pos.z) + EYE;
+    if (this.pos.y <= groundY) { this.pos.y = groundY; this.vel.y = 0; this.onGround = true; }
+
+    // --- Health regen (after not being hit for a while) ---
+    if (this.hp < this.maxHp) {
+      this._wasRegen += dt;
+      if (this._wasRegen > 5) { this.heal(12 * dt); }
+    }
+
+    // --- Weapon control ---
+    G.weapons.ads = inp.mouse.rightDown;
+    var moving = len > 0.001 && this.onGround;
+    G.weapons.update(dt, moving, sprint ? 11 : 7);
+
+    // --- Camera transform (BEFORE firing so shots use the current aim) ---
+    this.camera.position.copy(this.pos);
+    this.camera.rotation.y = this.yaw;
+    this.camera.rotation.x = this.pitch - G.weapons.recoilPitch;
+    // slight roll while strafing
+    this.camera.rotation.z = -strafe * 0.02;
+
+    // Firing (auto vs semi)
+    var def = G.weapons.def();
+    var firePressed = inp.mouse.down;
+    if (firePressed && (def.auto || !this._wasFiring)) {
+      var shot = G.weapons.tryFire();
+      if (shot) this._doShot(shot);
+    }
+    this._wasFiring = firePressed;
+
+    // --- Grenades ---
+    if (inp.isDown("KeyQ")) this._tryGrenade();
+    this._updateGrenades(dt);
+
+    // --- Pickups ---
+    this._checkPickups();
+  };
+
+  Player.prototype._doShot = function (shot) {
+    var origin = this.camera.getWorldPosition(new THREE.Vector3());
+    var quat = this.camera.getWorldQuaternion(new THREE.Quaternion());
+    for (var i = 0; i < shot.shots.length; i++) {
+      var dir = shot.shots[i].clone().applyQuaternion(quat).normalize();
+      this.raycaster.set(origin, dir);
+      this.raycaster.far = shot.range;
+
+      // Nearest enemy hit
+      var eHits = this.raycaster.intersectObjects(G.enemies.hitMeshes, false);
+      var enemyHit = eHits.length ? eHits[0] : null;
+
+      // Nearest blocker (wall) hit
+      var bHits = this.raycaster.intersectObjects(G.world.blockers, true);
+      var blockDist = bHits.length ? bHits[0].distance : Infinity;
+
+      if (enemyHit && enemyHit.distance < blockDist) {
+        var enemy = enemyHit.object.userData.enemyRef;
+        if (enemy) {
+          // Headshot bonus: hit point high on the body
+          var localY = enemyHit.point.y - enemy.group.position.y;
+          var head = (enemy.type !== "drone" && localY > enemy.def.size * 2.0);
+          var dmg = shot.damage * (head ? 2.2 : 1);
+          var res = G.enemies.damage(enemy, dmg, enemyHit.point);
+          G.hud.hitmarker(res.killed);
+          if (res.killed) G.game.onKill(enemy, head);
+          else if (head) G.game.onHeadshot();
+        }
+      } else if (bHits.length && blockDist < shot.range) {
+        this._spark(bHits[0].point, bHits[0].face ? bHits[0].face.normal : null);
+      }
+    }
+  };
+
+  Player.prototype._spark = function (point, normal) {
+    // tiny impact flash
+    var geo = new THREE.SphereGeometry(0.12, 6, 6);
+    var mat = new THREE.MeshBasicMaterial({ color: 0xffddaa });
+    var m = new THREE.Mesh(geo, mat);
+    m.position.copy(point);
+    G.game.scene.add(m);
+    setTimeout(function () { G.game.scene.remove(m); geo.dispose(); mat.dispose(); }, 90);
+  };
+
+  // ---------------- Grenades ----------------
+  Player.prototype._tryGrenade = function () {
+    var now = G.game.time;
+    if (this.grenades <= 0) return;
+    if (this._lastGrenade && now - this._lastGrenade < 0.8) return;
+    this._lastGrenade = now;
+    this.grenades--;
+
+    var origin = this.camera.getWorldPosition(new THREE.Vector3());
+    var quat = this.camera.getWorldQuaternion(new THREE.Quaternion());
+    var dir = new THREE.Vector3(0, 0.35, -1).applyQuaternion(quat).normalize();
+
+    var geo = new THREE.SphereGeometry(0.28, 10, 10);
+    var mat = new THREE.MeshStandardMaterial({ color: 0x225522, emissive: 0x55ff88, emissiveIntensity: 0.5 });
+    var mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(origin);
+    G.game.scene.add(mesh);
+    this.grenadeObjs.push({
+      mesh: mesh,
+      vx: dir.x * 34, vy: dir.y * 34 + 6, vz: dir.z * 34,
+      fuse: 1.6,
+    });
+    G.hud.toast("GRENADE OUT", this.grenades + " remaining");
+  };
+
+  Player.prototype._updateGrenades = function (dt) {
+    var gravity = (G.world.planet ? G.world.planet.gravity : 22);
+    for (var i = this.grenadeObjs.length - 1; i >= 0; i--) {
+      var g = this.grenadeObjs[i];
+      g.vy -= gravity * dt;
+      g.mesh.position.x += g.vx * dt;
+      g.mesh.position.y += g.vy * dt;
+      g.mesh.position.z += g.vz * dt;
+      var groundY = G.world.groundHeight(g.mesh.position.x, g.mesh.position.z) + 0.28;
+      if (g.mesh.position.y <= groundY) {
+        g.mesh.position.y = groundY;
+        g.vy *= -0.4; g.vx *= 0.6; g.vz *= 0.6;
+        if (Math.abs(g.vy) < 1) g.vy = 0;
+      }
+      g.mesh.rotation.x += dt * 8; g.mesh.rotation.z += dt * 6;
+      g.fuse -= dt;
+      if (g.fuse <= 0) {
+        this._explode(g.mesh.position.clone());
+        G.game.scene.remove(g.mesh); g.mesh.geometry.dispose(); g.mesh.material.dispose();
+        this.grenadeObjs.splice(i, 1);
+      }
+    }
+  };
+
+  Player.prototype._explode = function (pos) {
+    G.audio.explosion();
+    G.enemies._burst(pos, 0xffaa33, 30);
+    var radius = 9;
+    // Damage enemies in radius
+    var list = G.enemies.enemies.slice();
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i]; if (e.dead) continue;
+      var dx = e.x - pos.x, dz = e.z - pos.z;
+      var d = Math.sqrt(dx * dx + dz * dz);
+      if (d < radius) {
+        var dmg = 180 * (1 - d / radius);
+        var res = G.enemies.damage(e, dmg, e.group.position);
+        if (res.killed) G.game.onKill(e, false);
+      }
+    }
+    // Damage player if too close
+    var pdx = this.pos.x - pos.x, pdz = this.pos.z - pos.z;
+    var pd = Math.sqrt(pdx * pdx + pdz * pdz);
+    if (pd < radius * 0.7) this.damage(40 * (1 - pd / (radius * 0.7)));
+
+    // Flash light
+    var light = new THREE.PointLight(0xffaa33, 6, 30);
+    light.position.copy(pos);
+    G.game.scene.add(light);
+    setTimeout(function () { G.game.scene.remove(light); }, 140);
+  };
+
+  // ---------------- Pickups ----------------
+  Player.prototype._checkPickups = function () {
+    var list = G.world.pickups;
+    for (var i = list.length - 1; i >= 0; i--) {
+      var p = list[i];
+      var dx = p.x - this.pos.x, dz = p.z - this.pos.z;
+      if (dx * dx + dz * dz < 6.25) { // within 2.5 units
+        if (p.type === "health") { this.heal(40); G.hud.toast("ARMOR RESTORED", "+40"); }
+        else { G.weapons.addAmmo(0.4); G.hud.toast("AMMO RESUPPLY", ""); }
+        G.audio.pickup();
+        G.world.removePickup(p);
+      }
+    }
+  };
+
+  G.player = new Player();
+})(window.GAME);

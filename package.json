@@ -1,0 +1,12 @@
+{
+  "name": "starfall-nova-command",
+  "version": "1.0.0",
+  "description": "A Call of Duty x Starfield hybrid: a first-person space-combat expedition that runs in the browser.",
+  "scripts": {
+    "start": "node serve.js 8080",
+    "serve": "node serve.js"
+  },
+  "keywords": ["game", "fps", "space", "three.js", "webgl", "shooter"],
+  "license": "MIT",
+  "private": true
+}
