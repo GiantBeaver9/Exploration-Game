@@ -30,6 +30,7 @@
     this.obstacles = [];   // {x, z, r} for collision + radar
     this.blockers = [];    // meshes that block shots (raycast occlusion)
     this.pickups = [];     // {mesh, type, x, z}
+    this.hazards = [];     // {x, z, r, dps, mesh}
     this.groundSize = 320;
     this._objects = [];    // everything added for the current planet (to clear)
     this.ship = null;
@@ -57,6 +58,7 @@
     this.obstacles = [];
     this.blockers = [];
     this.pickups = [];
+    this.hazards = [];
     this.ship = null;
   };
 
@@ -300,6 +302,115 @@
       p.mesh.rotation.y += 0.03;
       p.mesh.position.y = p.baseY + Math.sin(t * 2 + i) * 0.2;
     }
+  };
+
+  // Pick an open position (not on the player spawn, not inside an obstacle)
+  World.prototype.openPosition = function (minR, maxR) {
+    for (var tries = 0; tries < 40; tries++) {
+      var a = Math.random() * Math.PI * 2;
+      var d = G.util.rand(minR || 24, maxR || this.groundSize * 0.7);
+      var x = Math.cos(a) * d, z = Math.sin(a) * d;
+      var ok = true;
+      for (var i = 0; i < this.obstacles.length; i++) {
+        var o = this.obstacles[i], dx = x - o.x, dz = z - o.z;
+        if (dx * dx + dz * dz < (o.r + 3) * (o.r + 3)) { ok = false; break; }
+      }
+      if (ok) return { x: x, z: z };
+    }
+    return { x: G.util.rand(-40, 40), z: G.util.rand(-40, 40) };
+  };
+
+  // ---- Objective props -------------------------------------------------
+  // Terminal / beacon the player must hack (hold position near it)
+  World.prototype.buildTerminal = function (x, z) {
+    var group = new THREE.Group();
+    var bodyMat = new THREE.MeshStandardMaterial({ color: 0x223344, metalness: 0.6, roughness: 0.4 });
+    var accent = new THREE.MeshStandardMaterial({ color: 0x46e6ff, emissive: 0x46e6ff, emissiveIntensity: 0.8 });
+    var base = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.7, 0.5, 8), bodyMat);
+    base.position.y = 0.25; group.add(base);
+    var post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.4, 0.5), bodyMat);
+    post.position.y = 1.5; group.add(post);
+    var panel = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.1, 0.2), accent);
+    panel.position.set(0, 2.2, 0.3); group.add(panel);
+    var ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.08, 8, 28), accent);
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.1; group.add(ring);
+    var light = new THREE.PointLight(0x46e6ff, 1.2, 20); light.position.y = 3; group.add(light);
+    group.position.set(x, this.groundHeight(x, z), z);
+    this._track(group);
+    this.obstacles.push({ x: x, z: z, r: 1.6 });
+    return { group: group, x: x, z: z, ring: ring, panel: panel, light: light };
+  };
+
+  // Nest = alien spawner the player must destroy (returned hitbox is shootable)
+  World.prototype.buildNest = function (x, z, color) {
+    var group = new THREE.Group();
+    var c = color || 0xaa3355;
+    var shellMat = new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, flatShading: true });
+    var coreMat = new THREE.MeshStandardMaterial({ color: 0xffdd66, emissive: 0xffaa33, emissiveIntensity: 0.9 });
+    var mound = new THREE.Mesh(new THREE.IcosahedronGeometry(3.2, 0), shellMat);
+    mound.scale.set(1, 0.7, 1); mound.position.y = 1.6; group.add(mound);
+    var core = new THREE.Mesh(new THREE.SphereGeometry(1.3, 12, 12), coreMat);
+    core.position.y = 2.2; group.add(core);
+    for (var k = 0; k < 5; k++) {
+      var tendril = new THREE.Mesh(new THREE.ConeGeometry(0.5, 3, 5), shellMat);
+      var a = (k / 5) * Math.PI * 2;
+      tendril.position.set(Math.cos(a) * 2.6, 1.4, Math.sin(a) * 2.6);
+      tendril.rotation.z = Math.cos(a) * 0.5; tendril.rotation.x = -Math.sin(a) * 0.5;
+      group.add(tendril);
+    }
+    var light = new THREE.PointLight(0xffaa33, 1.4, 24); light.position.y = 2.4; group.add(light);
+    group.position.set(x, this.groundHeight(x, z), z);
+    this._track(group);
+    this.obstacles.push({ x: x, z: z, r: 3.2 });
+    core.userData.nest = true;
+    return { group: group, hitbox: core, core: core, x: x, z: z };
+  };
+
+  World.prototype.buildExtraction = function (x, z) {
+    var group = new THREE.Group();
+    var padMat = new THREE.MeshStandardMaterial({ color: 0x224422, emissive: 0x55ff88, emissiveIntensity: 0.3, roughness: 0.5 });
+    var pad = new THREE.Mesh(new THREE.CylinderGeometry(6, 6.5, 0.4, 24), padMat);
+    pad.position.y = 0.2; group.add(pad);
+    var beamMat = new THREE.MeshBasicMaterial({ color: 0x55ff88, transparent: true, opacity: 0.18, side: THREE.DoubleSide });
+    var beam = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 40, 24, 1, true), beamMat);
+    beam.position.y = 20; group.add(beam);
+    var ring = new THREE.Mesh(new THREE.TorusGeometry(6, 0.12, 8, 32), new THREE.MeshBasicMaterial({ color: 0x55ff88 }));
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.5; group.add(ring);
+    var light = new THREE.PointLight(0x55ff88, 1.6, 40); light.position.y = 6; group.add(light);
+    group.position.set(x, this.groundHeight(x, z), z);
+    this._track(group);
+    return { group: group, x: x, z: z, ring: ring, beam: beam };
+  };
+
+  // ---- Hazards (lava pools / spore clouds) -----------------------------
+  World.prototype.placeHazards = function (kind, count) {
+    for (var i = 0; i < count; i++) {
+      var p = this.openPosition(20, this.groundSize * 0.6);
+      var r = G.util.rand(6, 12);
+      this.addHazard(p.x, p.z, r, kind === "lava" ? 26 : 12, kind);
+    }
+  };
+
+  World.prototype.addHazard = function (x, z, r, dps, kind) {
+    var color = kind === "lava" ? 0xff5522 : 0x88ee55;
+    var mat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: kind === "lava" ? 0.7 : 0.3, side: THREE.DoubleSide });
+    var disc = new THREE.Mesh(new THREE.CircleGeometry(r, 24), mat);
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.set(x, this.groundHeight(x, z) + 0.15, z);
+    this._track(disc);
+    if (kind === "lava") {
+      var light = new THREE.PointLight(0xff5522, 1.2, r * 3); light.position.set(x, 2, z); this._track(light);
+    }
+    this.hazards.push({ x: x, z: z, r: r, dps: dps, mesh: disc, kind: kind });
+  };
+
+  // Returns damage-per-second at a location (0 if safe)
+  World.prototype.hazardDamageAt = function (x, z) {
+    for (var i = 0; i < this.hazards.length; i++) {
+      var h = this.hazards[i], dx = x - h.x, dz = z - h.z;
+      if (dx * dx + dz * dz < h.r * h.r) return h.dps;
+    }
+    return 0;
   };
 
   G.world = new World();

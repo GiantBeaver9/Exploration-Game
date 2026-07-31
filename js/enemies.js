@@ -1,26 +1,56 @@
 /* ===================================================================
-   enemies.js — enemy spawning, AI, attacks, projectiles, hit detection
+   enemies.js — enemy roster, AI, attacks, projectiles, elites, bosses.
    =================================================================== */
 (function (G) {
   "use strict";
   var THREE = window.THREE;
 
+  // ---- Enemy roster ---------------------------------------------------
   var TYPES = {
-    drone: { hp: 50, speed: 9, dmg: 8, range: 2.2, melee: true, hover: 2.2, size: 0.9,
-      color: 0xff5533, eye: 0xffdd44, score: 100, name: "SKITTER DRONE" },
-    soldier: { hp: 90, speed: 5.5, dmg: 12, range: 34, melee: false, hover: 0, size: 1.0,
-      color: 0x9955ff, eye: 0x66ffff, score: 175, name: "VOID TROOPER", shootCd: 1.6, projSpeed: 60 },
-    brute: { hp: 260, speed: 3.4, dmg: 26, range: 3.0, melee: true, hover: 0, size: 1.7,
-      color: 0xcc2222, eye: 0xff8800, score: 400, name: "HULK BRUTE" },
+    drone:   { hp: 45,  speed: 9,   dmg: 8,  range: 2.2, melee: true,  hover: 2.4, size: 0.9,
+               color: 0xff5533, eye: 0xffdd44, score: 100, xp: 8,  name: "SKITTER DRONE" },
+    trooper: { hp: 85,  speed: 5.5, dmg: 12, range: 34,  melee: false, hover: 0,   size: 1.0,
+               color: 0x9955ff, eye: 0x66ffff, score: 175, xp: 12, name: "VOID TROOPER",
+               shootCd: 1.6, projSpeed: 60, projColor: 0x66ffff },
+    brute:   { hp: 260, speed: 3.4, dmg: 26, range: 3.0, melee: true,  hover: 0,   size: 1.7,
+               color: 0xcc2222, eye: 0xff8800, score: 400, xp: 30, name: "HULK BRUTE" },
+    spitter: { hp: 70,  speed: 4.2, dmg: 15, range: 40,  melee: false, hover: 0,   size: 1.15,
+               color: 0x66aa33, eye: 0xaaff44, score: 220, xp: 18, name: "ACID SPITTER",
+               shootCd: 2.2, projSpeed: 34, projColor: 0xaaff44, projGravity: true, splash: 5 },
+    stalker: { hp: 38,  speed: 12,  dmg: 18, range: 2.4, melee: true,  hover: 0,   size: 0.85,
+               color: 0x22ffaa, eye: 0xff3366, score: 200, xp: 16, name: "STALKER" },
+    sentinel:{ hp: 170, speed: 4.6, dmg: 16, range: 32,  melee: false, hover: 0,   size: 1.15,
+               color: 0x3366cc, eye: 0xffee66, score: 320, xp: 26, name: "SENTINEL",
+               shootCd: 1.9, projSpeed: 55, projColor: 0xffee66, shield: 0.22 },
+    healer:  { hp: 100, speed: 4.0, dmg: 0,  range: 3,   melee: false, hover: 3.0, size: 1.0,
+               color: 0xff66cc, eye: 0xffffff, score: 260, xp: 24, name: "HIVE NODE",
+               heal: { radius: 16, rate: 14 } },
+    bomber:  { hp: 42,  speed: 8.5, dmg: 45, range: 3.2, melee: true,  hover: 1.0, size: 1.0,
+               color: 0xffaa22, eye: 0xff2200, score: 180, xp: 18, name: "BOMBER",
+               bomb: { radius: 8 } },
+    turret:  { hp: 220, speed: 0,   dmg: 18, range: 46,  melee: false, hover: 0,   size: 1.4,
+               color: 0x777788, eye: 0xff4422, score: 300, xp: 22, name: "SWARM TURRET",
+               shootCd: 0.7, projSpeed: 70, projColor: 0xff4422, stationary: true },
+  };
+
+  var BOSSES = {
+    harvester:   { name: "THE HARVESTER",   hp: 2600,  size: 6,  color: 0x884422, eye: 0xffaa33, xp: 500,  score: 1200, adds: "drone",   cadence: 1.0 },
+    cryowarden:  { name: "CRYO-WARDEN",     hp: 3600,  size: 6.5, color: 0x66aadd, eye: 0xccffff, xp: 700,  score: 1600, adds: "stalker", cadence: 0.95 },
+    broodmother: { name: "THE BROODMOTHER", hp: 5200,  size: 7,  color: 0xaa4488, eye: 0xff66cc, xp: 1000, score: 2200, adds: "drone",   cadence: 0.75 },
+    colossus:    { name: "MAGMA COLOSSUS",  hp: 7000,  size: 8,  color: 0xdd4422, eye: 0xffcc00, xp: 1400, score: 2800, adds: "bomber",  cadence: 0.9 },
+    nexus:       { name: "THE NEXUS MIND",  hp: 11000, size: 8.5, color: 0x9955ff, eye: 0x66ffff, xp: 3000, score: 5000, adds: "sentinel", cadence: 0.7, phases: 3 },
   };
 
   function EnemyManager() {
     this.scene = null;
     this.enemies = [];
     this.projectiles = [];
-    this.hitMeshes = [];        // meshes to raycast against (rebuilt on spawn/death)
+    this.hitMeshes = [];
     this._particles = [];
+    this.boss = null;
   }
+  EnemyManager.prototype.types = TYPES;
+  EnemyManager.prototype.bossDefs = BOSSES;
 
   EnemyManager.prototype.init = function (scene) { this.scene = scene; };
 
@@ -29,7 +59,7 @@
     this.enemies.forEach(function (e) { self.scene.remove(e.group); self._disposeGroup(e.group); });
     this.projectiles.forEach(function (p) { self.scene.remove(p.mesh); });
     this._particles.forEach(function (p) { self.scene.remove(p.mesh); });
-    this.enemies = []; this.projectiles = []; this._particles = []; this.hitMeshes = [];
+    this.enemies = []; this.projectiles = []; this._particles = []; this.hitMeshes = []; this.boss = null;
   };
 
   EnemyManager.prototype._disposeGroup = function (group) {
@@ -39,77 +69,125 @@
     });
   };
 
-  // Compose a wave composition from planet difficulty + wave number
-  EnemyManager.prototype.spawnWave = function (planet, wave, playerPos) {
-    var pIdx = G.world.planets().indexOf(planet);
-    var diff = pIdx + 1;
-    var total = 4 + wave * 2 + diff;
-    var comp = [];
-    for (var i = 0; i < total; i++) {
-      var r = Math.random();
-      // More brutes/soldiers on harder planets / later waves
-      var soldierChance = 0.28 + diff * 0.04 + wave * 0.02;
-      var bruteChance = 0.05 + diff * 0.03 + wave * 0.015;
-      if (r < bruteChance) comp.push("brute");
-      else if (r < bruteChance + soldierChance) comp.push("soldier");
-      else comp.push("drone");
-    }
-    var self = this;
-    comp.forEach(function (type, i) {
-      // Spawn in a ring around the player, staggered outward
-      var ang = Math.random() * Math.PI * 2;
-      var dist = G.util.rand(40, 90);
-      var x = playerPos.x + Math.cos(ang) * dist;
-      var z = playerPos.z + Math.sin(ang) * dist;
-      x = G.util.clamp(x, -G.world.groundSize + 6, G.world.groundSize - 6);
-      z = G.util.clamp(z, -G.world.groundSize + 6, G.world.groundSize - 6);
-      self.spawn(type, x, z);
-    });
-    this._rebuildHitMeshes();
-    return this.enemies.length;
+  // Difficulty-scaled stats
+  EnemyManager.prototype._scaleHp = function (base, tier) {
+    var d = G.progression.diff();
+    return Math.round(base * d.hp * (1 + (tier - 1) * 0.06));
+  };
+  EnemyManager.prototype._scaleDmg = function (base) {
+    return base * G.progression.diff().dmg;
   };
 
-  EnemyManager.prototype.spawn = function (type, x, z) {
+  // ---- Wave composition ----
+  EnemyManager.prototype.buildWave = function (mission, wave) {
+    var pool = mission.pool || ["drone", "trooper"];
+    var tier = mission.tier || 1;
+    var total = 4 + wave * 2 + Math.floor(tier * 1.2);
+    var comp = [];
+    for (var i = 0; i < total; i++) comp.push(G.util.pick(pool));
+    // Guarantee at least one healer late if in pool
+    if (pool.indexOf("healer") >= 0 && wave >= 2 && comp.indexOf("healer") < 0) comp[0] = "healer";
+    return comp;
+  };
+
+  EnemyManager.prototype.spawnWave = function (mission, wave, playerPos) {
+    var comp = this.buildWave(mission, wave);
+    var self = this;
+    comp.forEach(function (type) {
+      var ang = Math.random() * Math.PI * 2;
+      var dist = G.util.rand(42, 92);
+      var x = G.util.clamp(playerPos.x + Math.cos(ang) * dist, -G.world.groundSize + 6, G.world.groundSize - 6);
+      var z = G.util.clamp(playerPos.z + Math.sin(ang) * dist, -G.world.groundSize + 6, G.world.groundSize - 6);
+      self.spawn(type, x, z, mission.tier || 1);
+    });
+    this._rebuildHitMeshes();
+    return this.enemies.filter(function (e) { return !e.isAdd; }).length;
+  };
+
+  // Spawn a single enemy near a point (used by nests too)
+  EnemyManager.prototype.spawnAt = function (type, x, z, tier) {
+    var e = this.spawn(type, x, z, tier || 1);
+    e.isAdd = true;
+    this._rebuildHitMeshes();
+    return e;
+  };
+
+  EnemyManager.prototype.spawn = function (type, x, z, tier) {
     var def = TYPES[type];
     var group = new THREE.Group();
     var bodyMat = new THREE.MeshStandardMaterial({ color: def.color, metalness: 0.3, roughness: 0.6, flatShading: true });
     var eyeMat = new THREE.MeshBasicMaterial({ color: def.eye });
-
     var s = def.size;
     var hitbox;
 
-    if (type === "drone") {
-      // Floating orb with spikes
+    if (type === "drone" || type === "healer") {
       var core = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 0), bodyMat);
       group.add(core);
       var eye = new THREE.Mesh(new THREE.SphereGeometry(s * 0.35, 8, 8), eyeMat);
-      eye.position.z = s * 0.8;
-      group.add(eye);
-      for (var k = 0; k < 4; k++) {
-        var spike = new THREE.Mesh(new THREE.ConeGeometry(s * 0.2, s * 0.8, 4), bodyMat);
-        var a = (k / 4) * Math.PI * 2;
-        spike.position.set(Math.cos(a) * s, 0, Math.sin(a) * s);
-        spike.rotation.z = Math.PI / 2; spike.rotation.y = -a;
-        group.add(spike);
+      eye.position.z = s * 0.8; group.add(eye);
+      if (type === "healer") {
+        var ring = new THREE.Mesh(new THREE.TorusGeometry(s * 1.6, 0.12, 8, 20), eyeMat);
+        ring.rotation.x = Math.PI / 2; group.add(ring);
+        group.userData.ring = ring;
+      } else {
+        for (var k = 0; k < 4; k++) {
+          var spike = new THREE.Mesh(new THREE.ConeGeometry(s * 0.2, s * 0.8, 4), bodyMat);
+          var a = (k / 4) * Math.PI * 2;
+          spike.position.set(Math.cos(a) * s, 0, Math.sin(a) * s);
+          spike.rotation.z = Math.PI / 2; spike.rotation.y = -a; group.add(spike);
+        }
       }
       hitbox = core;
+    } else if (type === "bomber") {
+      var ball = new THREE.Mesh(new THREE.SphereGeometry(s * 0.9, 12, 12), bodyMat);
+      group.add(ball);
+      var glow = new THREE.Mesh(new THREE.SphereGeometry(s * 1.05, 12, 12),
+        new THREE.MeshBasicMaterial({ color: def.eye, transparent: true, opacity: 0.35 }));
+      group.add(glow); group.userData.glow = glow;
+      hitbox = ball;
+    } else if (type === "turret") {
+      var base = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.9, s * 1.1, s * 0.6, 8), bodyMat);
+      base.position.y = s * 0.3; group.add(base);
+      var dome = new THREE.Mesh(new THREE.SphereGeometry(s * 0.7, 10, 10, 0, Math.PI * 2, 0, Math.PI / 2), bodyMat);
+      dome.position.y = s * 0.6; group.add(dome);
+      var barrel = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.18, s * 0.18, s * 1.4, 8), bodyMat);
+      barrel.rotation.z = Math.PI / 2; barrel.position.set(0, s * 0.7, s * 0.4); group.add(barrel);
+      var teye = new THREE.Mesh(new THREE.SphereGeometry(s * 0.25, 8, 8), eyeMat);
+      teye.position.set(0, s * 0.7, s * 0.2); group.add(teye);
+      group.userData.turretHead = dome; group.userData.barrel = barrel; group.userData.teye = teye;
+      hitbox = dome;
+    } else if (type === "spitter") {
+      var bulb = new THREE.Mesh(new THREE.SphereGeometry(s * 0.9, 10, 8), bodyMat);
+      bulb.scale.set(1, 0.8, 1.1); bulb.position.y = s * 0.9; group.add(bulb);
+      var maw = new THREE.Mesh(new THREE.SphereGeometry(s * 0.4, 8, 8), eyeMat);
+      maw.position.set(0, s * 0.9, s * 0.8); group.add(maw);
+      for (var lg = 0; lg < 4; lg++) {
+        var leg2 = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.12, s * 0.12, s * 1.0, 5), bodyMat);
+        var la = (lg / 4) * Math.PI * 2;
+        leg2.position.set(Math.cos(la) * s * 0.6, s * 0.4, Math.sin(la) * s * 0.6);
+        leg2.rotation.z = Math.cos(la) * 0.5; leg2.rotation.x = Math.sin(la) * 0.5;
+        group.add(leg2);
+      }
+      hitbox = bulb;
     } else {
-      // Bipedal figure: torso, head, legs
+      // Bipeds: trooper, brute, sentinel, stalker
       var torso = new THREE.Mesh(new THREE.BoxGeometry(s * 1.1, s * 1.4, s * 0.7), bodyMat);
-      torso.position.y = s * 1.4;
-      group.add(torso);
+      torso.position.y = s * 1.4; group.add(torso);
       var head = new THREE.Mesh(new THREE.BoxGeometry(s * 0.7, s * 0.7, s * 0.7), bodyMat);
-      head.position.y = s * 2.4;
-      group.add(head);
+      head.position.y = s * 2.4; group.add(head);
       var eyeL = new THREE.Mesh(new THREE.BoxGeometry(s * 0.5, s * 0.15, s * 0.1), eyeMat);
-      eyeL.position.set(0, s * 2.45, s * 0.36);
-      group.add(eyeL);
+      eyeL.position.set(0, s * 2.45, s * 0.36); group.add(eyeL);
       var legGeo = new THREE.BoxGeometry(s * 0.4, s * 1.2, s * 0.4);
       var legL = new THREE.Mesh(legGeo, bodyMat); legL.position.set(-s * 0.35, s * 0.6, 0); group.add(legL);
       var legR = new THREE.Mesh(legGeo, bodyMat); legR.position.set(s * 0.35, s * 0.6, 0); group.add(legR);
       var armGeo = new THREE.BoxGeometry(s * 0.3, s * 1.1, s * 0.3);
       var armL = new THREE.Mesh(armGeo, bodyMat); armL.position.set(-s * 0.75, s * 1.5, 0); group.add(armL);
       var armR = new THREE.Mesh(armGeo, bodyMat); armR.position.set(s * 0.75, s * 1.5, 0); group.add(armR);
+      if (type === "sentinel") {
+        var shield = new THREE.Mesh(new THREE.BoxGeometry(s * 1.6, s * 2.2, s * 0.2),
+          new THREE.MeshStandardMaterial({ color: def.eye, emissive: def.eye, emissiveIntensity: 0.4, transparent: true, opacity: 0.55 }));
+        shield.position.set(0, s * 1.6, s * 0.7); group.add(shield);
+      }
       hitbox = torso;
       group.userData.legs = [legL, legR];
     }
@@ -118,20 +196,75 @@
     this.scene.add(group);
 
     var enemy = {
-      id: G.util.uid(),
-      type: type, def: def,
-      group: group, hitbox: hitbox,
-      hp: def.hp, maxHp: def.hp,
-      x: x, z: z,
-      attackCd: Math.random() * (def.shootCd || 1),
-      hover: def.hover,
-      radius: def.size * 0.9,
-      walk: Math.random() * 10,
-      dead: false,
+      id: G.util.uid(), type: type, def: def, group: group, hitbox: hitbox,
+      hp: this._scaleHp(def.hp, tier || 1), maxHp: this._scaleHp(def.hp, tier || 1),
+      x: x, z: z, attackCd: Math.random() * (def.shootCd || 1),
+      hover: def.hover, radius: def.size * 0.9, walk: Math.random() * 10,
+      dead: false, tier: tier || 1, isAdd: false, elite: false, boss: null,
+      arm: 0,
     };
-    // Tag hitbox so raycasts map back to the enemy
     hitbox.userData.enemyRef = enemy;
     this.enemies.push(enemy);
+    return enemy;
+  };
+
+  // Beef up an enemy into an elite mini-boss (for hunt missions)
+  EnemyManager.prototype.makeElite = function (type, x, z, tier) {
+    var e = this.spawn(type, x, z, tier);
+    e.elite = true;
+    e.hp = e.maxHp = Math.round(e.maxHp * 6);
+    e.def = Object.assign({}, e.def, { dmg: e.def.dmg * 1.4, score: e.def.score * 5, xp: e.def.xp * 6, name: "ELITE " + e.def.name });
+    e.group.scale.setScalar(1.6);
+    e.hitbox.material.emissive = new THREE.Color(0xffffff);
+    e.hitbox.material.emissiveIntensity = 0.3;
+    this._rebuildHitMeshes();
+    return e;
+  };
+
+  // ---- Boss ----
+  EnemyManager.prototype.spawnBoss = function (bossId, x, z, tier) {
+    var cfg = BOSSES[bossId];
+    var group = new THREE.Group();
+    var s = cfg.size;
+    var bodyMat = new THREE.MeshStandardMaterial({ color: cfg.color, metalness: 0.4, roughness: 0.5, flatShading: true });
+    var eyeMat = new THREE.MeshBasicMaterial({ color: cfg.eye });
+
+    var core = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 1), bodyMat);
+    core.position.y = s + 2; group.add(core);
+    // menacing crown of spikes
+    for (var k = 0; k < 8; k++) {
+      var sp = new THREE.Mesh(new THREE.ConeGeometry(s * 0.25, s * 1.2, 5), bodyMat);
+      var a = (k / 8) * Math.PI * 2;
+      sp.position.set(Math.cos(a) * s * 1.1, s + 2, Math.sin(a) * s * 1.1);
+      sp.rotation.z = Math.PI / 2; sp.rotation.y = -a; group.add(sp);
+    }
+    var eye = new THREE.Mesh(new THREE.SphereGeometry(s * 0.5, 16, 16), eyeMat);
+    eye.position.set(0, s + 2, s * 0.9); group.add(eye);
+    // legs / base
+    for (var lg = 0; lg < 4; lg++) {
+      var leg = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.25, s * 0.4, s * 1.6, 6), bodyMat);
+      var la = (lg / 4) * Math.PI * 2 + 0.4;
+      leg.position.set(Math.cos(la) * s * 0.9, s * 0.8, Math.sin(la) * s * 0.9);
+      group.add(leg);
+    }
+    var light = new THREE.PointLight(cfg.eye, 2, 60); light.position.y = s + 2; group.add(light);
+
+    group.position.set(x, 0, z);
+    this.scene.add(group);
+
+    var hp = Math.round(cfg.hp * G.progression.diff().hp);
+    var enemy = {
+      id: G.util.uid(), type: "boss", def: { name: cfg.name, dmg: this._scaleDmg(30), score: cfg.score, xp: cfg.xp, size: s, range: 6 },
+      group: group, hitbox: core, hp: hp, maxHp: hp, x: x, z: z,
+      attackCd: 2, hover: 0, radius: s * 1.1, walk: 0, dead: false, tier: tier || 1,
+      isAdd: false, elite: false,
+      boss: { cfg: cfg, id: bossId, mode: 0, modeT: 0, phase: 1, eye: eye, core: core, light: light },
+    };
+    core.userData.enemyRef = enemy;
+    this.enemies.push(enemy);
+    this.boss = enemy;
+    this._rebuildHitMeshes();
+    G.hud.showBoss(cfg.name, 1);
     return enemy;
   };
 
@@ -139,28 +272,37 @@
     this.hitMeshes = this.enemies.filter(function (e) { return !e.dead; }).map(function (e) { return e.hitbox; });
   };
 
-  // Apply damage from a raycast hit. Returns {killed, enemy}.
-  EnemyManager.prototype.damage = function (enemy, amount, hitPoint) {
+  // amount already includes weapon/perk mult. dir = incoming shot direction.
+  EnemyManager.prototype.damage = function (enemy, amount, hitPoint, dir) {
     if (enemy.dead) return { killed: false };
-    enemy.hp -= amount;
-    // flash
-    enemy.hitbox.material.emissive = new THREE.Color(0xffffff);
-    enemy.hitbox.material.emissiveIntensity = 0.6;
-    var hb = enemy.hitbox;
-    setTimeout(function () { if (hb.material) hb.material.emissiveIntensity = 0; }, 60);
 
-    if (enemy.hp <= 0) {
-      this._kill(enemy);
-      return { killed: true, enemy: enemy };
+    // Sentinel frontal shield
+    if (enemy.def.shield && dir && !enemy.boss) {
+      var fwd = new THREE.Vector3(Math.sin(enemy.group.rotation.y), 0, Math.cos(enemy.group.rotation.y));
+      var incoming = new THREE.Vector3(-dir.x, 0, -dir.z).normalize();
+      if (fwd.dot(incoming) > 0.35) amount *= enemy.def.shield; // hitting the shield front
     }
+
+    enemy.hp -= amount;
+    if (enemy.hitbox.material.emissive) {
+      enemy.hitbox.material.emissive = new THREE.Color(0xffffff);
+      enemy.hitbox.material.emissiveIntensity = 0.7;
+      var hb = enemy.hitbox;
+      setTimeout(function () { if (hb.material) hb.material.emissiveIntensity = enemy.elite ? 0.3 : 0; }, 60);
+    }
+    if (enemy.boss) G.hud.showBoss(enemy.boss.cfg.name, Math.max(0, enemy.hp / enemy.maxHp));
+
+    if (enemy.hp <= 0) { this._kill(enemy); return { killed: true, enemy: enemy }; }
     G.audio.hit();
     return { killed: false, enemy: enemy };
   };
 
   EnemyManager.prototype._kill = function (enemy) {
     enemy.dead = true;
-    this._burst(enemy.group.position, enemy.def.color, enemy.type === "brute" ? 26 : 14);
+    var big = enemy.boss || enemy.elite;
+    this._burst(enemy.group.position, enemy.def.color || 0xffaa33, big ? 60 : (enemy.type === "brute" ? 26 : 14));
     G.audio.explosion();
+    if (enemy.boss) { G.hud.hideBoss(); this.boss = null; }
     this.scene.remove(enemy.group);
     this._disposeGroup(enemy.group);
     var i = this.enemies.indexOf(enemy);
@@ -175,34 +317,52 @@
       var m = new THREE.Mesh(geo, mat);
       m.position.copy(pos); m.position.y += 1;
       this.scene.add(m);
-      this._particles.push({
-        mesh: m,
-        vx: G.util.rand(-8, 8), vy: G.util.rand(3, 12), vz: G.util.rand(-8, 8),
-        life: G.util.rand(0.4, 0.9),
-      });
+      this._particles.push({ mesh: m, vx: G.util.rand(-8, 8), vy: G.util.rand(3, 12), vz: G.util.rand(-8, 8), life: G.util.rand(0.4, 0.9) });
     }
   };
 
-  // Enemy ranged shot
-  EnemyManager.prototype._enemyShoot = function (enemy, playerPos) {
-    var from = enemy.group.position.clone(); from.y += enemy.def.size * 1.4;
-    var dir = new THREE.Vector3(playerPos.x - from.x, playerPos.y - from.y, playerPos.z - from.z).normalize();
-    // slight inaccuracy
-    dir.x += G.util.rand(-0.04, 0.04); dir.y += G.util.rand(-0.03, 0.03); dir.z += G.util.rand(-0.04, 0.04);
-    dir.normalize();
+  EnemyManager.prototype._shootProj = function (from, dir, speed, dmg, color, gravity, splash) {
     var geo = new THREE.SphereGeometry(0.28, 8, 8);
-    var mat = new THREE.MeshBasicMaterial({ color: enemy.def.eye });
+    var mat = new THREE.MeshBasicMaterial({ color: color || 0x66ffff });
     var mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(from);
     this.scene.add(mesh);
-    this.projectiles.push({ mesh: mesh, dir: dir, speed: enemy.def.projSpeed || 55, dmg: enemy.def.dmg, life: 4 });
+    this.projectiles.push({ mesh: mesh, vx: dir.x * speed, vy: dir.y * speed, vz: dir.z * speed, dmg: dmg, life: 5, gravity: !!gravity, splash: splash || 0 });
     G.audio.shoot("rifle");
   };
 
-  // Main update. onDamage(amount) called when the player is hit.
-  EnemyManager.prototype.update = function (dt, playerPos, onDamage, canSee) {
+  EnemyManager.prototype._enemyShoot = function (enemy, playerPos) {
+    var from = enemy.group.position.clone(); from.y += enemy.def.size * 1.4;
+    var dir = new THREE.Vector3(playerPos.x - from.x, playerPos.y - from.y, playerPos.z - from.z);
+    var dist = dir.length(); dir.normalize();
+    if (enemy.def.projGravity) {
+      // lob: add vertical component scaled by distance
+      dir.y += G.util.clamp(dist / 120, 0.15, 0.6);
+      dir.normalize();
+    }
+    dir.x += G.util.rand(-0.03, 0.03); dir.y += G.util.rand(-0.02, 0.02); dir.z += G.util.rand(-0.03, 0.03);
+    dir.normalize();
+    this._shootProj(from, dir, enemy.def.projSpeed || 55, this._scaleDmg(enemy.def.dmg), enemy.def.projColor, enemy.def.projGravity, enemy.def.splash);
+  };
+
+  EnemyManager.prototype._bomberBlow = function (enemy, playerPos, onDamage) {
+    var pos = enemy.group.position.clone();
+    this._burst(pos, 0xffaa33, 30);
+    G.audio.explosion();
+    var r = enemy.def.bomb.radius;
+    var dx = playerPos.x - pos.x, dz = playerPos.z - pos.z;
+    var d = Math.sqrt(dx * dx + dz * dz);
+    if (d < r) onDamage(this._scaleDmg(enemy.def.dmg) * (1 - d / r));
+    var light = new THREE.PointLight(0xffaa33, 6, 26); light.position.copy(pos); this.scene.add(light);
+    var self = this; setTimeout(function () { self.scene.remove(light); }, 140);
+    this._kill(enemy);
+  };
+
+  // ---- Main update ----
+  EnemyManager.prototype.update = function (dt, playerPos, onDamage) {
     var i, e;
-    // Enemies
+    var now = G.game.time;
+
     for (i = 0; i < this.enemies.length; i++) {
       e = this.enemies[i];
       if (e.dead) continue;
@@ -210,112 +370,172 @@
       var dist = Math.sqrt(dx * dx + dz * dz) || 0.0001;
       var nx = dx / dist, nz = dz / dist;
 
-      // Separation from other enemies (simple)
+      // separation
       var sepx = 0, sepz = 0;
       for (var j = 0; j < this.enemies.length; j++) {
-        if (j === i) continue;
-        var o = this.enemies[j]; if (o.dead) continue;
-        var ox = e.x - o.x, oz = e.z - o.z;
-        var od = ox * ox + oz * oz;
+        if (j === i) continue; var o = this.enemies[j]; if (o.dead) continue;
+        var ox = e.x - o.x, oz = e.z - o.z; var od = ox * ox + oz * oz;
         if (od < 9 && od > 0.001) { var d2 = Math.sqrt(od); sepx += ox / d2; sepz += oz / d2; }
       }
 
-      var inRange = dist <= e.def.range;
-      var moving = true;
-
-      if (e.def.melee) {
-        if (!inRange) {
-          e.x += (nx * e.def.speed + sepx * 2) * dt;
-          e.z += (nz * e.def.speed + sepz * 2) * dt;
-        } else {
-          moving = false;
-          e.attackCd -= dt;
-          if (e.attackCd <= 0) { e.attackCd = 1.0; onDamage(e.def.dmg); }
+      if (e.boss) { this._updateBoss(e, dt, playerPos, dist, nx, nz, onDamage); }
+      else if (e.type === "healer") {
+        // hover, keep distance, heal allies
+        if (dist < 20) { e.x += (-nx * e.def.speed + sepx * 2) * dt; e.z += (-nz * e.def.speed + sepz * 2) * dt; }
+        else { e.x += (nx * e.def.speed * 0.5 + sepx) * dt; e.z += (nz * e.def.speed * 0.5 + sepz) * dt; }
+        e.arm += dt;
+        if (e.arm > 0.5) {
+          e.arm = 0;
+          for (var h = 0; h < this.enemies.length; h++) {
+            var a = this.enemies[h]; if (a === e || a.dead || a.boss) continue;
+            var hdx = a.x - e.x, hdz = a.z - e.z;
+            if (hdx * hdx + hdz * hdz < e.def.heal.radius * e.def.heal.radius) {
+              a.hp = Math.min(a.maxHp, a.hp + e.def.heal.rate * 0.5);
+            }
+          }
         }
+        if (e.group.userData.ring) e.group.userData.ring.rotation.z += dt * 2;
+      } else if (e.type === "bomber") {
+        e.x += (nx * e.def.speed + sepx * 2) * dt; e.z += (nz * e.def.speed + sepz * 2) * dt;
+        if (e.group.userData.glow) e.group.userData.glow.material.opacity = 0.35 + Math.abs(Math.sin(now * 8)) * 0.4;
+        if (dist <= e.def.range) { this._bomberBlow(e, playerPos, onDamage); continue; }
+      } else if (e.def.stationary) {
+        // turret: no move, just aim & fire
+        e.attackCd -= dt;
+        if (e.attackCd <= 0 && dist <= e.def.range) { e.attackCd = e.def.shootCd; this._enemyShoot(e, playerPos); }
+        if (e.group.userData.barrel) e.group.userData.barrel.position.z = e.def.size * 0.4;
+      } else if (e.def.melee) {
+        if (dist > e.def.range) {
+          var jitter = e.type === "stalker" ? Math.sin(now * 6 + e.id) * 3 : 0;
+          e.x += (nx * e.def.speed + sepx * 2 - nz * jitter * dt) * dt;
+          e.z += (nz * e.def.speed + sepz * 2 + nx * jitter * dt) * dt;
+        } else { e.attackCd -= dt; if (e.attackCd <= 0) { e.attackCd = 1.0; onDamage(this._scaleDmg(e.def.dmg)); } }
       } else {
-        // Ranged: keep a preferred distance
+        // ranged (trooper, spitter, sentinel)
         var pref = 22;
         if (dist > e.def.range) { e.x += (nx * e.def.speed + sepx * 2) * dt; e.z += (nz * e.def.speed + sepz * 2) * dt; }
         else if (dist < pref) { e.x += (-nx * e.def.speed * 0.7 + sepx * 2) * dt; e.z += (-nz * e.def.speed * 0.7 + sepz * 2) * dt; }
-        else { e.x += sepx * dt; e.z += sepz * dt; moving = Math.abs(sepx) + Math.abs(sepz) > 0.1; }
-        // Shoot
+        else { e.x += sepx * dt; e.z += sepz * dt; }
         e.attackCd -= dt;
-        if (e.attackCd <= 0 && dist <= e.def.range) {
-          e.attackCd = e.def.shootCd;
-          this._enemyShoot(e, playerPos);
-        }
+        if (e.attackCd <= 0 && dist <= e.def.range) { e.attackCd = e.def.shootCd; this._enemyShoot(e, playerPos); }
       }
 
-      // Resolve against world obstacles too
-      var col = G.world.collide(e.x, e.z, e.radius);
-      e.x = col.x; e.z = col.z;
+      if (!e.def.stationary && !e.boss) { var col = G.world.collide(e.x, e.z, e.radius); e.x = col.x; e.z = col.z; }
 
-      // Position + facing
+      // place + face
       var gy = G.world.groundHeight(e.x, e.z);
-      e.group.position.x = e.x;
-      e.group.position.z = e.z;
-      if (e.type === "drone") {
-        e.group.position.y = gy + e.hover + Math.sin(G.game.time * 3 + e.id) * 0.3;
-        e.group.rotation.y = Math.atan2(dx, dz);
-        e.group.rotation.x = Math.sin(G.game.time * 8 + e.id) * 0.1;
-      } else {
-        e.group.position.y = gy;
-        e.group.rotation.y = Math.atan2(dx, dz);
-        // Walk animation
-        if (moving && e.group.userData.legs) {
-          e.walk += dt * e.def.speed * 1.6;
-          var sw = Math.sin(e.walk) * 0.5;
-          e.group.userData.legs[0].rotation.x = sw;
-          e.group.userData.legs[1].rotation.x = -sw;
+      e.group.position.x = e.x; e.group.position.z = e.z;
+      if (e.hover) { e.group.position.y = gy + e.hover + Math.sin(now * 3 + e.id) * 0.3; e.group.rotation.y = Math.atan2(dx, dz); e.group.rotation.x = Math.sin(now * 8 + e.id) * 0.08; }
+      else {
+        e.group.position.y = gy; e.group.rotation.y = Math.atan2(dx, dz);
+        if (e.group.userData.legs && !e.def.stationary) {
+          e.walk += dt * e.def.speed * 1.6; var sw = Math.sin(e.walk) * 0.5;
+          e.group.userData.legs[0].rotation.x = sw; e.group.userData.legs[1].rotation.x = -sw;
         }
       }
     }
 
-    // Projectiles
-    for (i = this.projectiles.length - 1; i >= 0; i--) {
+    this._updateProjectiles(dt, playerPos, onDamage);
+    this._updateParticles(dt);
+  };
+
+  EnemyManager.prototype._updateBoss = function (e, dt, playerPos, dist, nx, nz, onDamage) {
+    var b = e.boss;
+    // phase by hp
+    var frac = e.hp / e.maxHp;
+    var phases = b.cfg.phases || 2;
+    b.phase = Math.max(1, Math.ceil(frac * phases)) ;
+    var speedUp = 1 + (phases - b.phase) * 0.5;
+
+    // slow approach, keep some distance
+    if (dist > 16) { e.x += nx * 3.2 * speedUp * dt; e.z += nz * 3.2 * speedUp * dt; }
+    else if (dist < 10) { e.x -= nx * 2 * dt; e.z -= nz * 2 * dt; }
+    var col = G.world.collide(e.x, e.z, e.radius); e.x = col.x; e.z = col.z;
+
+    // attack cycle: volley -> summon -> slam
+    b.modeT -= dt;
+    if (b.modeT <= 0) {
+      b.mode = (b.mode + 1) % 3;
+      b.modeT = (2.4 / (b.cfg.cadence)) / speedUp;
+      var from = e.group.position.clone(); from.y += e.def.size + 2;
+      if (b.mode === 0) {
+        // radial volley aimed near player
+        var base = Math.atan2(playerPos.x - e.x, playerPos.z - e.z);
+        for (var a = -3; a <= 3; a++) {
+          var ang = base + a * 0.18;
+          var dir = new THREE.Vector3(Math.sin(ang), 0.05, Math.cos(ang));
+          this._shootProj(from, dir, 44, this._scaleDmg(16), b.cfg.eye, false, 0);
+        }
+      } else if (b.mode === 1) {
+        // summon adds
+        var n = 2 + b.phase;
+        for (var s = 0; s < n; s++) {
+          var sa = Math.random() * Math.PI * 2, sd = G.util.rand(8, 16);
+          this.spawnAt(b.cfg.adds, e.x + Math.cos(sa) * sd, e.z + Math.sin(sa) * sd, e.tier);
+        }
+      } else {
+        // slam: damage if player close
+        if (dist < 12) onDamage(this._scaleDmg(34));
+        this._burst(e.group.position, b.cfg.eye, 24);
+        G.audio.explosion();
+      }
+    }
+
+    var gy = G.world.groundHeight(e.x, e.z);
+    e.group.position.x = e.x; e.group.position.z = e.z; e.group.position.y = gy;
+    e.group.rotation.y = Math.atan2(playerPos.x - e.x, playerPos.z - e.z);
+    if (b.core) b.core.rotation.y += dt * 0.6;
+    if (b.eye) b.eye.material.color.setHex(b.phase >= 2 ? b.cfg.eye : 0xff2222);
+  };
+
+  EnemyManager.prototype._updateProjectiles = function (dt, playerPos, onDamage) {
+    for (var i = this.projectiles.length - 1; i >= 0; i--) {
       var p = this.projectiles[i];
-      p.mesh.position.x += p.dir.x * p.speed * dt;
-      p.mesh.position.y += p.dir.y * p.speed * dt;
-      p.mesh.position.z += p.dir.z * p.speed * dt;
+      if (p.gravity) p.vy -= 22 * dt;
+      p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
       p.life -= dt;
-      // Hit player?
-      var pdx = p.mesh.position.x - playerPos.x;
-      var pdy = p.mesh.position.y - playerPos.y;
-      var pdz = p.mesh.position.z - playerPos.z;
+      var pdx = p.mesh.position.x - playerPos.x, pdy = p.mesh.position.y - playerPos.y, pdz = p.mesh.position.z - playerPos.z;
       var pd = pdx * pdx + pdy * pdy + pdz * pdz;
       var hitGround = p.mesh.position.y <= G.world.groundHeight(p.mesh.position.x, p.mesh.position.z);
-      if (pd < 1.6) { onDamage(p.dmg); this._removeProj(i); continue; }
-      if (p.life <= 0 || hitGround) { this._removeProj(i); continue; }
+      if (pd < 1.7) { onDamage(p.dmg); this._removeProj(i); continue; }
+      if (p.life <= 0 || hitGround) {
+        if (p.splash) {
+          var d = Math.sqrt(pd);
+          if (d < p.splash) onDamage(p.dmg * 0.6 * (1 - d / p.splash));
+          this._burst(p.mesh.position, 0xaaff44, 8);
+        }
+        this._removeProj(i); continue;
+      }
     }
+  };
 
-    // Particles
-    for (i = this._particles.length - 1; i >= 0; i--) {
+  EnemyManager.prototype._updateParticles = function (dt) {
+    for (var i = this._particles.length - 1; i >= 0; i--) {
       var pa = this._particles[i];
       pa.vy -= 30 * dt;
-      pa.mesh.position.x += pa.vx * dt;
-      pa.mesh.position.y += pa.vy * dt;
-      pa.mesh.position.z += pa.vz * dt;
-      pa.mesh.rotation.x += dt * 6; pa.mesh.rotation.y += dt * 6;
-      pa.life -= dt;
+      pa.mesh.position.x += pa.vx * dt; pa.mesh.position.y += pa.vy * dt; pa.mesh.position.z += pa.vz * dt;
+      pa.mesh.rotation.x += dt * 6; pa.mesh.rotation.y += dt * 6; pa.life -= dt;
       if (pa.life <= 0 || pa.mesh.position.y < 0) {
-        this.scene.remove(pa.mesh);
-        pa.mesh.geometry.dispose(); pa.mesh.material.dispose();
-        this._particles.splice(i, 1);
+        this.scene.remove(pa.mesh); pa.mesh.geometry.dispose(); pa.mesh.material.dispose(); this._particles.splice(i, 1);
       }
     }
   };
 
   EnemyManager.prototype._removeProj = function (i) {
     var p = this.projectiles[i];
-    this.scene.remove(p.mesh);
-    p.mesh.geometry.dispose(); p.mesh.material.dispose();
-    this.projectiles.splice(i, 1);
+    this.scene.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose(); this.projectiles.splice(i, 1);
   };
 
   EnemyManager.prototype.alive = function () { return this.enemies.length; };
-
+  EnemyManager.prototype.aliveWave = function () { return this.enemies.filter(function (e) { return !e.isAdd; }).length; };
   EnemyManager.prototype.blips = function () {
-    return this.enemies.map(function (e) { return { x: e.x, z: e.z, type: "enemy" }; });
+    return this.enemies.map(function (e) {
+      return { x: e.x, z: e.z, type: e.boss ? "boss" : (e.elite ? "elite" : "enemy") };
+    });
+  };
+  EnemyManager.prototype.getElite = function () {
+    for (var i = 0; i < this.enemies.length; i++) if (this.enemies[i].elite && !this.enemies[i].dead) return this.enemies[i];
+    return null;
   };
 
   G.enemies = new EnemyManager();

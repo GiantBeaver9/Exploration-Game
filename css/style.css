@@ -250,3 +250,107 @@ kbd {
 #toast.show { animation: toast 2.2s ease; }
 @keyframes toast { 0% { opacity: 0; transform: translateX(-50%) translateY(10px); } 15%,70% { opacity: 1; transform: translateX(-50%) translateY(0); } 100% { opacity: 0; } }
 #toast .sub { display: block; font-size: 16px; letter-spacing: 3px; color: var(--accent); margin-top: 8px; }
+
+/* ===================================================================
+   Campaign expansion — HUD additions + new screens
+   =================================================================== */
+
+/* Objective progress under the objective box */
+#objective { display: flex; flex-direction: column; gap: 3px; }
+#objective-progress { color: var(--warn); font-size: 13px; letter-spacing: 2px; }
+
+/* Boss bar */
+#boss-bar { position: absolute; top: 78px; left: 50%; transform: translateX(-50%); width: 460px; max-width: 70vw; text-align: center; }
+#boss-name { color: var(--danger); letter-spacing: 5px; font-size: 18px; text-shadow: 0 0 12px rgba(255,59,92,0.7); margin-bottom: 4px; }
+#boss-fill-outer { height: 14px; background: rgba(0,0,0,0.6); border: 1px solid var(--danger); }
+#boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, var(--danger), #ff8844); transition: width 0.15s ease; }
+
+/* Waypoint marker */
+#waypoint { position: absolute; transform: translate(-50%, -50%); color: var(--warn); font-size: 20px; text-shadow: 0 0 8px rgba(0,0,0,0.9); z-index: 21; }
+#waypoint-dist { display: block; font-size: 12px; letter-spacing: 1px; color: #eafcff; margin-top: -2px; }
+
+/* Grenades + XP row */
+#nade-block { color: var(--accent); font-size: 13px; letter-spacing: 2px; margin-top: 4px; }
+#nade-block #nade-count { color: #eafcff; }
+#score-block { min-width: 190px; }
+#xp-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 5px; }
+#level-num { background: #0c1c2c; border: 1px solid var(--panel-line); color: var(--accent); font-weight: 700; padding: 1px 8px; font-size: 14px; }
+#xp-bar-outer { width: 120px; height: 7px; background: rgba(0,0,0,0.5); border: 1px solid var(--panel-line); }
+#xp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #a56bff, #46e6ff); transition: width 0.2s ease; }
+
+/* Radar blip variants */
+.blip.boss { width: 10px; height: 10px; margin: -5px 0 0 -5px; background: #ff8844; box-shadow: 0 0 10px #ff8844; }
+.blip.elite { width: 8px; height: 8px; margin: -4px 0 0 -4px; background: #ffdd44; box-shadow: 0 0 8px #ffdd44; }
+
+.btn.small { min-width: 130px; padding: 9px 22px; font-size: 14px; }
+.wipe { color: #6a8296; text-decoration: underline; cursor: pointer; }
+.wipe:hover { color: var(--danger); }
+
+/* ---------------- Campaign map ---------------- */
+.campaign-inner { width: 94%; max-width: 1200px; max-height: 92vh; display: flex; flex-direction: column; }
+.campaign-topbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid var(--panel-line); padding-bottom: 14px; margin-bottom: 18px; }
+.campaign-topbar h2 { margin: 0; font-size: clamp(22px, 3vw, 38px); }
+#campaign-stats { color: #9fc4d6; letter-spacing: 1px; font-size: 15px; }
+.campaign-actions { display: flex; gap: 10px; }
+#act-list { overflow-y: auto; padding-right: 8px; text-align: left; }
+.act-section { margin-bottom: 26px; }
+.act-head { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+.act-orb { width: 48px; height: 48px; border-radius: 50%; flex: 0 0 auto; box-shadow: inset -8px -6px 16px rgba(0,0,0,0.6), 0 0 18px rgba(70,230,255,0.25); }
+.act-head h3 { margin: 0; letter-spacing: 3px; color: #eafcff; font-size: 20px; }
+.act-intro { color: #7fa6bc; font-size: 13px; margin-top: 2px; max-width: 900px; }
+.mission-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.mission-card { border: 1px solid var(--panel-line); background: var(--panel); padding: 14px; cursor: pointer; transition: all 0.14s ease; position: relative; }
+.mission-card:hover { transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 6px 20px rgba(70,230,255,0.3); }
+.mission-card.locked { opacity: 0.4; cursor: not-allowed; }
+.mission-card.locked:hover { transform: none; border-color: var(--panel-line); box-shadow: none; }
+.mission-card.complete { border-left: 3px solid var(--good); }
+.mission-card.boss { border-color: var(--danger); }
+.mission-card.boss .m-type { color: var(--danger); }
+.m-type { color: var(--accent); font-size: 11px; letter-spacing: 2px; }
+.m-name { color: #eafcff; font-size: 17px; letter-spacing: 1px; margin: 3px 0; }
+.m-obj { color: #9fc4d6; font-size: 12px; min-height: 30px; }
+.m-reward { color: #ffcc44; font-size: 12px; margin-top: 6px; }
+.m-lock { position: absolute; top: 10px; right: 12px; color: var(--danger); font-size: 10px; letter-spacing: 2px; }
+.mission-card.complete::after { content: "✓"; position: absolute; top: 8px; right: 12px; color: var(--good); font-weight: 700; }
+
+/* ---------------- Briefing ---------------- */
+.briefing-inner { max-width: 760px; text-align: left; }
+.brief-act { color: var(--accent); letter-spacing: 3px; font-size: 13px; }
+.briefing-inner h2 { text-align: left; font-size: clamp(28px, 5vw, 52px); }
+.brief-body { color: #cfe6f2; line-height: 1.7; margin: 12px 0 20px; font-size: 16px; }
+.brief-objbox { border: 1px solid var(--panel-line); background: var(--panel); padding: 14px 18px; margin-bottom: 22px; }
+.brief-objbox div { margin: 5px 0; font-size: 15px; color: #eafcff; }
+.briefing-inner .menu-buttons { align-items: stretch; }
+
+/* ---------------- Armory ---------------- */
+.armory-inner { width: 94%; max-width: 1100px; max-height: 92vh; display: flex; flex-direction: column; }
+.armory-topbar { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--panel-line); padding-bottom: 12px; margin-bottom: 14px; }
+.armory-topbar h2 { margin: 0; }
+#armory-body { overflow-y: auto; text-align: left; padding-right: 8px; }
+.armory-header { color: #eafcff; font-size: 17px; letter-spacing: 1px; margin-bottom: 16px; }
+.armory-section { margin-bottom: 22px; }
+.armory-section h3 { color: var(--accent); letter-spacing: 3px; margin-bottom: 12px; border-bottom: 1px solid rgba(70,230,255,0.15); padding-bottom: 6px; }
+.armory-section h3 .sub { color: #6a8296; font-size: 12px; letter-spacing: 1px; }
+.perk-grid, .weapon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.perk-item, .weapon-item { border: 1px solid var(--panel-line); background: var(--panel); padding: 14px; }
+.perk-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.perk-name, .w-name { color: #eafcff; letter-spacing: 2px; font-size: 15px; }
+.perk-desc, .w-desc { color: #9fc4d6; font-size: 12px; min-height: 32px; margin-bottom: 8px; }
+.pips { display: inline-flex; gap: 4px; }
+.pip { width: 10px; height: 10px; border: 1px solid var(--panel-line); border-radius: 2px; }
+.pip.on { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.w-locked { color: var(--danger); font-size: 11px; letter-spacing: 1px; }
+.buy-btn { width: 100%; font-family: var(--font); font-weight: 700; letter-spacing: 2px; font-size: 13px; color: var(--accent); background: rgba(10,26,40,0.6); border: 1px solid var(--panel-line); padding: 8px; cursor: pointer; transition: all 0.13s; }
+.buy-btn:hover:not(.disabled) { background: rgba(70,230,255,0.2); color: #eafcff; }
+.buy-btn.disabled { opacity: 0.4; cursor: not-allowed; }
+.upgrade-tracks { display: flex; flex-direction: column; gap: 6px; }
+.track { display: grid; grid-template-columns: 90px 1fr auto; align-items: center; gap: 8px; }
+.track-name { color: #9fc4d6; font-size: 12px; letter-spacing: 1px; }
+.mini-btn { font-family: var(--font); font-weight: 700; color: var(--warn); background: rgba(10,26,40,0.6); border: 1px solid var(--panel-line); padding: 4px 10px; font-size: 12px; cursor: pointer; }
+.mini-btn:hover:not(.disabled) { background: rgba(255,204,68,0.2); }
+.mini-btn.disabled { opacity: 0.4; cursor: not-allowed; }
+.diff-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.diff-btn { font-family: var(--font); font-weight: 700; letter-spacing: 2px; color: var(--accent); background: rgba(10,26,40,0.6); border: 1px solid var(--panel-line); padding: 12px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.diff-btn:hover { background: rgba(70,230,255,0.15); }
+.diff-btn.active { border-color: var(--accent); background: rgba(70,230,255,0.22); color: #eafcff; }
+.diff-meta { color: #7fa6bc; font-size: 11px; letter-spacing: 0.5px; font-weight: 400; }

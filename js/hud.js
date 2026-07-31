@@ -9,10 +9,12 @@
   }
 
   HUD.prototype.init = function () {
-    var ids = ["hud", "objective-text", "planet-name", "wave-num", "enemies-left",
+    var ids = ["hud", "objective-text", "objective-progress", "planet-name", "wave-num", "enemies-left",
       "health-bar", "health-num", "weapon-name", "ammo-mag", "ammo-reserve",
       "reloading", "score-num", "killfeed", "toast", "hitmarker", "damage-vignette",
-      "crosshair", "radar-blips"];
+      "crosshair", "radar-blips", "boss-bar", "boss-name", "boss-fill",
+      "xp-fill", "level-num", "nade-count", "waypoint", "waypoint-dist",
+      "wave-label", "enemies-label"];
     var self = this;
     ids.forEach(function (id) { self.el[id] = G.$id(id); });
   };
@@ -21,6 +23,12 @@
   HUD.prototype.hide = function () { this.el["hud"].classList.add("hidden"); };
 
   HUD.prototype.setObjective = function (txt) { this.el["objective-text"].textContent = txt; };
+  HUD.prototype.setObjectiveProgress = function (txt) {
+    var e = this.el["objective-progress"];
+    if (!e) return;
+    e.textContent = txt || "";
+    e.classList.toggle("hidden", !txt);
+  };
   HUD.prototype.setPlanet = function (name) { this.el["planet-name"].textContent = name; };
   HUD.prototype.setWave = function (n) { this.el["wave-num"].textContent = n; };
   HUD.prototype.setEnemies = function (n) { this.el["enemies-left"].textContent = n; };
@@ -95,6 +103,55 @@
     t.classList.add("show");
   };
 
+  // ---- Boss health bar ----
+  HUD.prototype.showBoss = function (name, frac) {
+    if (this.el["boss-bar"]) {
+      this.el["boss-bar"].classList.remove("hidden");
+      this.el["boss-name"].textContent = name;
+      this.el["boss-fill"].style.width = G.util.clamp(frac, 0, 1) * 100 + "%";
+    }
+  };
+  HUD.prototype.hideBoss = function () { if (this.el["boss-bar"]) this.el["boss-bar"].classList.add("hidden"); };
+
+  // ---- XP / level ----
+  HUD.prototype.setLevel = function (level, xpFrac) {
+    if (this.el["level-num"]) this.el["level-num"].textContent = level;
+    if (this.el["xp-fill"]) this.el["xp-fill"].style.width = G.util.clamp(xpFrac, 0, 1) * 100 + "%";
+  };
+
+  HUD.prototype.setGrenades = function (n) { if (this.el["nade-count"]) this.el["nade-count"].textContent = n; };
+
+  // Wave/hostiles labels can be repurposed (e.g. hidden in boss missions)
+  HUD.prototype.setWaveVisible = function (on) {
+    ["wave-label", "wave-num", "enemies-label", "enemies-left"].forEach(function (id) {
+      var e = this.el[id]; if (e) e.classList.toggle("hidden", !on);
+    }, this);
+  };
+
+  // ---- On-screen objective waypoint ----
+  // cam = THREE.Camera, target = {x,z}, label optional
+  HUD.prototype.waypoint = function (cam, target, dist) {
+    var wp = this.el["waypoint"]; if (!wp) return;
+    if (!target) { wp.classList.add("hidden"); return; }
+    var THREE = window.THREE;
+    var v = new THREE.Vector3(target.x, G.world.groundHeight(target.x, target.z) + 2.5, target.z);
+    v.project(cam);
+    var w = window.innerWidth, h = window.innerHeight;
+    var behind = v.z > 1;
+    var x = (v.x * 0.5 + 0.5) * w;
+    var y = (-v.y * 0.5 + 0.5) * h;
+    if (behind) { x = w - x; y = h - 10; } // push to bottom edge if behind
+    // clamp to screen with margin
+    var m = 60;
+    x = G.util.clamp(x, m, w - m);
+    y = G.util.clamp(y, m, h - m);
+    wp.style.left = x + "px";
+    wp.style.top = y + "px";
+    this.el["waypoint-dist"].textContent = Math.round(dist) + "m";
+    wp.classList.remove("hidden");
+  };
+  HUD.prototype.hideWaypoint = function () { if (this.el["waypoint"]) this.el["waypoint"].classList.add("hidden"); };
+
   // Radar: blips is array of {x, z, type}, forward is player yaw (radians),
   // px/pz is player world position. Range in world units.
   HUD.prototype.radar = function (blips, px, pz, yaw, range) {
@@ -113,7 +170,11 @@
       var nx = (rx / range) * R;
       var nz = (rz / range) * R;
       var el = document.createElement("div");
-      el.className = "blip" + (b.type === "obj" ? " obj" : "");
+      var cls = "blip";
+      if (b.type === "obj") cls += " obj";
+      else if (b.type === "boss") cls += " boss";
+      else if (b.type === "elite") cls += " elite";
+      el.className = cls;
       el.style.left = (75 + nx) + "px";
       el.style.top = (75 + nz) + "px";
       host.appendChild(el);

@@ -1,116 +1,148 @@
-# 🚀 STARFALL: Nova Command
+# 🚀 STARFALL: Nova Command — *The Reclamation*
 
-**A Call of Duty × Starfield hybrid** — a first-person, wave-based space-combat
-expedition that runs entirely in your web browser. Drop onto hostile alien
-worlds, clear each sector wave by wave with a loadout of sci-fi weapons, then
-jump across the **star map** to the next, deadlier planet.
+**A Call of Duty × Starfield hybrid** — a first-person space-combat **campaign**
+that runs entirely in your web browser. The Nova fleet has fallen to the alien
+**Swarm**. Fight through **5 acts and 25 missions** across five worlds, earn
+credits and XP, upgrade your arsenal and perks in the **Armory**, and reclaim
+the frontier one sector at a time.
 
-No installation, no build step, no internet connection required after the first
-download — everything (3D engine, audio, worlds) is self-contained.
+Roughly a **ten-hour campaign**. No installation, no build step, no internet
+connection required after the first download — the 3D engine, audio, and every
+world are self-contained. Progress saves automatically.
 
-![In-game](docs/ingame.png)
+![Boss fight](docs/boss.png)
 
 ---
 
 ## ▶️ How to run
 
-The game is a static web app. You just need to serve the folder over HTTP
-(browsers block ES features and asset loading over `file://`).
+Serve the folder over HTTP (browsers block asset loading over `file://`). Pick
+**any one**:
 
-Pick **any one** of these:
-
-**Option A — Node (bundled zero-dependency server, recommended):**
+**Node (bundled zero-dependency server, recommended):**
 ```bash
-npm start
-# then open http://localhost:8080
-```
-or directly:
-```bash
-node serve.js 8080
+npm start          # → http://localhost:8080
 ```
 
-**Option B — Python (no Node needed):**
+**Python (no Node needed):**
 ```bash
 python3 -m http.server 8080
-# then open http://localhost:8080
 ```
 
-**Option C — any static server** (`npx serve`, VS Code "Live Server", etc.)
-pointed at this folder.
+**Any static server** (`npx serve`, VS Code "Live Server", …) pointed at this folder.
 
-Then open the printed URL in **Chrome, Edge, or Firefox** and click **DEPLOY**.
-
-> Tip: play in fullscreen with sound on. Click the game to capture the mouse
-> (pointer lock); press **Esc** to release it and pause.
+Open the URL in **Chrome, Edge, or Firefox** and hit **CAMPAIGN**. Click the game
+to capture the mouse (pointer lock); press **Esc** to pause and release it.
 
 ---
 
 ## 🎮 Controls
 
-| Input | Action |
-|-------|--------|
-| `W A S D` | Move |
-| `Mouse` | Look |
-| `Left Click` | Fire |
-| `Right Click` | Aim down sights |
-| `R` | Reload |
-| `Shift` | Sprint |
-| `Space` | Jump |
-| `1` `2` `3` / `Mouse Wheel` | Switch weapon |
-| `Q` | Throw grenade |
-| `Esc` | Pause / release mouse |
+| Input | Action | Input | Action |
+|-------|--------|-------|--------|
+| `W A S D` | Move | `R` | Reload |
+| `Mouse` | Look | `Shift` | Sprint |
+| `Left Click` | Fire | `Space` | Jump |
+| `Right Click` | Aim down sights | `1`–`5` / Wheel | Switch weapon |
+| `Q` | Throw grenade | `Esc` | Pause |
 
 ---
 
-## 🪐 The game
+## 🪖 The campaign
 
-- **5 explorable worlds** on the star map — Kharon-4 (rust desert), Veles Prime
-  (frozen wastes), Xanadu (alien jungle), Erebus IX (volcanic hell), and The Maw
-  (void anomaly). Each has its own biome, sky, **gravity**, and threat level.
-- **Progression** — clear all of a planet's waves to unlock the next destination.
-  Your progress, credits, and best score are saved locally.
-- **3 weapons** — Pulse Rifle (automatic), Scatter Gun (shotgun), and Railgun
-  (high-damage sniper), each with recoil, reloads, and aim-down-sights.
-- **3 enemy types** — fast Skitter Drones, ranged Void Troopers, and hulking
-  Brutes. Composition scales with planet difficulty and wave number.
-- **Combat feel** — hitmarkers, **headshots** (2.2× damage), damage vignette,
-  killfeed, radar, grenades with splash damage, health/ammo pickups, and health
-  regen when you break contact.
-- **Fully synthesized audio** via the Web Audio API (no sound files shipped).
+Five acts, each on its own world with its own biome, gravity, sky, enemy pool,
+and an act **boss**. Every act mixes several **mission types**:
+
+- **Survive** — hold out against escalating waves.
+- **Terminals** — hack beacons (hold position) while under fire.
+- **Destroy** — blow up alien nests that keep spawning until they're down.
+- **Extract** — clear the zone, then reach and hold the evac pad.
+- **Hunt** — find and kill an elite mini-boss amid the waves.
+- **Boss** — topple a massive, multi-phase act boss with adds, volleys, and slams.
+
+| Act | World | Biome | Boss |
+|-----|-------|-------|------|
+| I — Landfall | Kharon-4 | Rust Desert | The Harvester |
+| II — Cold Front | Veles Prime | Frozen Wastes | Cryo-Warden |
+| III — Green Hell | Xanadu | Alien Jungle (spore hazard) | The Broodmother |
+| IV — Inferno | Erebus IX | Volcanic Hell (lava hazard) | Magma Colossus |
+| V — The Maw | The Maw | Void Anomaly | The Nexus Mind |
+
+![Campaign map](docs/campaign.png)
+
+## 📈 Progression & the Armory
+
+Kills and missions grant **credits** and **XP**. Level up to earn **skill points**;
+spend everything in the **Armory** between missions:
+
+- **8 perks** — Vitality (max armor), Marksman (damage), Fleet-Footed (speed),
+  Quickdraw (reload), Bandolier (reserve ammo), Nano-Medic (regen),
+  Demolitions (grenades), Leech Field (heal on kill).
+- **5 weapons** — Pulse Rifle, Scatter Gun, Needler SMG, Railgun, and the
+  explosive Nova Lance plasma launcher. Unlock with credits, then upgrade each
+  along **Damage / Mag Size / Handling** tracks.
+- **4 difficulty tiers** — Recruit → Soldier → Veteran → Legend, scaling enemy
+  health, damage, and rewards.
+
+![Armory](docs/armory.png)
+
+## 👾 Enemies
+
+Nine hostile types plus five bosses, drawn from each world's pool:
+
+- **Skitter Drone** — fast melee flyer
+- **Void Trooper** — ranged
+- **Hulk Brute** — slow, heavily armored melee
+- **Acid Spitter** — lobs splashing acid
+- **Stalker** — very fast, erratic, deadly up close
+- **Sentinel** — frontal energy shield; you must **flank** it
+- **Hive Node** — heals nearby enemies; kill it first
+- **Bomber** — rushes and self-detonates
+- **Swarm Turret** — stationary heavy gun (guards nests)
+
+## ⚔️ Combat depth
+
+Headshots (2.2×), aim-down-sights, per-weapon recoil/reload, hitmarkers, a
+damage vignette, killfeed, radar with boss/elite/objective blips, on-screen
+objective **waypoints**, grenades and plasma with splash damage, health/ammo
+pickups, armor regen when you break contact, and environmental **hazards**
+(lava pools, spore clouds) that punish standing still.
 
 ---
 
 ## 🛠️ Tech
 
-- **[Three.js](https://threejs.org/)** (r160, vendored in `vendor/` so it works
-  offline) for WebGL 3D rendering.
-- Plain ES5-compatible JavaScript, no framework, no bundler. Modules attach to a
+- **[Three.js](https://threejs.org/)** (r160, vendored in `vendor/` for offline use).
+- Plain ES5-compatible JavaScript, no framework or bundler. Modules attach to a
   single `window.GAME` namespace and load in order via `<script>` tags.
-- Web Audio API for procedural sound; `localStorage` for save data.
+- Web Audio API for fully procedural sound; `localStorage` for the save file.
 
 ### Project layout
 ```
-index.html          # markup + HUD + all menu screens
-css/style.css       # HUD and UI styling
-vendor/three.min.js # vendored 3D engine (offline)
-serve.js            # zero-dependency static server
+index.html            # markup + HUD + every menu/screen
+css/style.css         # HUD and UI styling
+vendor/three.min.js   # vendored 3D engine (offline)
+serve.js              # zero-dependency static server
 js/
-  util.js       # namespace, helpers, event bus, fatal-error overlay
-  audio.js      # synthesized Web Audio sound engine
-  input.js      # keyboard + mouse + pointer-lock look controls
-  hud.js        # DOM HUD updates (health, ammo, radar, killfeed…)
-  weapons.js    # weapon defs + first-person view models + fire logic
-  world.js      # planets, terrain, skybox, obstacles, pickups
-  enemies.js    # enemy spawning, AI, attacks, projectiles, hit detection
-  player.js     # first-person controller: move, shoot, grenades, health
-  game.js       # renderer, main loop, state machine, waves, scoring
-  main.js       # bootstrap + menu wiring
+  util.js         # namespace, helpers, event bus, error overlay
+  audio.js        # synthesized Web Audio sound engine
+  input.js        # keyboard + mouse + pointer-lock look controls
+  hud.js          # DOM HUD (health, ammo, radar, boss bar, waypoint, XP…)
+  campaign.js     # acts, missions, objectives (the campaign data)
+  progression.js  # XP/levels, perks, credits, unlocks/upgrades, save data
+  weapons.js      # weapon defs, view models, fire logic, upgrades
+  world.js        # planets, terrain, props (terminals/nests/evac), hazards
+  enemies.js      # enemy roster, AI, projectiles, elites, bosses
+  player.js       # first-person controller: move, shoot, grenades, plasma
+  armory.js       # between-mission shop UI
+  game.js         # renderer, main loop, campaign flow + mission controller
+  main.js         # bootstrap + menu wiring
 ```
 
 ---
 
 ## Browser support
 
-Any modern desktop browser with WebGL (Chrome, Edge, Firefox, Safari). A
-keyboard and mouse are required. If WebGL is unavailable the game shows a clear
-error instead of a blank screen.
+Any modern desktop browser with WebGL (Chrome, Edge, Firefox, Safari). Keyboard
+and mouse required. If WebGL is unavailable the game shows a clear error instead
+of a blank screen. Reset your campaign any time from the main menu.

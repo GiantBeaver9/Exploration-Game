@@ -8,46 +8,45 @@
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <!-- 3D canvas is injected here by the renderer -->
   <div id="game-root"></div>
 
-  <!-- ============ HUD (in-mission overlay) ============ -->
+  <!-- ============ HUD ============ -->
   <div id="hud" class="hidden">
     <div id="crosshair">
-      <span class="ch ch-t"></span>
-      <span class="ch ch-b"></span>
-      <span class="ch ch-l"></span>
-      <span class="ch ch-r"></span>
-      <span class="ch ch-dot"></span>
+      <span class="ch ch-t"></span><span class="ch ch-b"></span>
+      <span class="ch ch-l"></span><span class="ch ch-r"></span><span class="ch ch-dot"></span>
     </div>
-
     <div id="hitmarker"></div>
     <div id="damage-vignette"></div>
 
+    <!-- objective waypoint marker -->
+    <div id="waypoint" class="hidden">◈<span id="waypoint-dist"></span></div>
+
     <div id="hud-top">
       <div id="objective">
-        <span class="label">OBJECTIVE</span>
-        <span id="objective-text">Eliminate the hostiles</span>
+        <div><span class="label">OBJECTIVE</span><span id="objective-text">—</span></div>
+        <div id="objective-progress" class="hidden"></div>
       </div>
       <div id="wave-info">
-        <span class="label">SECTOR</span>
-        <span id="planet-name">—</span>
-        <span class="label">WAVE</span>
-        <span id="wave-num">1</span>
-        <span class="label">HOSTILES</span>
-        <span id="enemies-left">0</span>
+        <span class="label">SECTOR</span><span id="planet-name">—</span>
+        <span class="label" id="wave-label">WAVE</span><span id="wave-num">1</span>
+        <span class="label" id="enemies-label">HOSTILES</span><span id="enemies-left">0</span>
       </div>
     </div>
 
+    <!-- boss health bar -->
+    <div id="boss-bar" class="hidden">
+      <div id="boss-name">BOSS</div>
+      <div id="boss-fill-outer"><div id="boss-fill"></div></div>
+    </div>
+
     <div id="radar">
-      <div id="radar-sweep"></div>
-      <div id="radar-blips"></div>
-      <div id="radar-player"></div>
+      <div id="radar-sweep"></div><div id="radar-blips"></div><div id="radar-player"></div>
     </div>
 
     <div id="hud-bottom">
       <div id="health-block">
-        <div class="stat-label">ARMOR / HEALTH</div>
+        <div class="stat-label">ARMOR</div>
         <div id="health-bar-outer"><div id="health-bar"></div></div>
         <div id="health-num">100</div>
       </div>
@@ -55,10 +54,12 @@
         <div id="weapon-name">PULSE RIFLE</div>
         <div id="ammo-count"><span id="ammo-mag">30</span><span class="ammo-sep">/</span><span id="ammo-reserve">120</span></div>
         <div id="reloading" class="hidden">RELOADING…</div>
+        <div id="nade-block">✸ GRENADES <span id="nade-count">3</span></div>
       </div>
       <div id="score-block">
         <div class="stat-label">CREDITS</div>
         <div id="score-num">0</div>
+        <div id="xp-row"><span id="level-num">1</span><div id="xp-bar-outer"><div id="xp-fill"></div></div></div>
       </div>
     </div>
 
@@ -66,13 +67,11 @@
     <div id="toast"></div>
   </div>
 
-  <!-- ============ Boot / Loading ============ -->
+  <!-- ============ Loading ============ -->
   <div id="loading" class="screen">
     <div class="loading-inner">
-      <h1 class="logo">STARFALL</h1>
-      <p class="subtitle">NOVA COMMAND</p>
-      <div class="spinner"></div>
-      <p id="loading-text">Initializing systems…</p>
+      <h1 class="logo">STARFALL</h1><p class="subtitle">NOVA COMMAND</p>
+      <div class="spinner"></div><p id="loading-text">Initializing systems…</p>
     </div>
   </div>
 
@@ -80,44 +79,73 @@
   <div id="menu" class="screen hidden">
     <div class="menu-inner">
       <h1 class="logo">STARFALL</h1>
-      <p class="subtitle">NOVA COMMAND — A Deep-Space Combat Expedition</p>
+      <p class="subtitle">NOVA COMMAND — The Reclamation</p>
       <div class="menu-buttons">
-        <button id="btn-start" class="btn btn-primary">DEPLOY</button>
+        <button id="btn-start" class="btn btn-primary">CAMPAIGN</button>
         <button id="btn-howto" class="btn">BRIEFING</button>
       </div>
       <div id="howto" class="howto hidden">
-        <h3>MISSION BRIEFING</h3>
+        <h3>FIELD MANUAL</h3>
         <div class="controls-grid">
-          <div><kbd>W A S D</kbd> Move</div>
-          <div><kbd>Mouse</kbd> Look</div>
-          <div><kbd>Left Click</kbd> Fire</div>
-          <div><kbd>Right Click</kbd> Aim</div>
-          <div><kbd>R</kbd> Reload</div>
-          <div><kbd>Shift</kbd> Sprint</div>
-          <div><kbd>Space</kbd> Jump</div>
-          <div><kbd>1 2</kbd> Switch Weapon</div>
-          <div><kbd>Q</kbd> Grenade</div>
-          <div><kbd>Esc</kbd> Pause</div>
+          <div><kbd>W A S D</kbd> Move</div><div><kbd>Mouse</kbd> Look</div>
+          <div><kbd>L-Click</kbd> Fire</div><div><kbd>R-Click</kbd> Aim</div>
+          <div><kbd>R</kbd> Reload</div><div><kbd>Shift</kbd> Sprint</div>
+          <div><kbd>Space</kbd> Jump</div><div><kbd>1–5</kbd> Weapons</div>
+          <div><kbd>Q</kbd> Grenade</div><div><kbd>Esc</kbd> Pause</div>
         </div>
         <p class="brief-text">
-          Commander, the Nova fleet has fallen. Drop onto hostile worlds, clear
-          each sector wave by wave, then jump to the next planet on the star map.
-          Survive. Explore. Reclaim the frontier.
+          The Nova fleet has fallen to the Swarm. Fight through 5 acts and 25 missions
+          across five worlds — survive holds, hack beacons, destroy nests, extract under
+          fire, hunt elites, and topple act bosses. Earn credits and XP, then spend them
+          in the <b>Armory</b> on new weapons, upgrades, and perks. Reclaim the frontier.
         </p>
+        <p class="hint">A full campaign — roughly ten hours to complete. Progress saves automatically.</p>
       </div>
-      <p class="hint">Best played in fullscreen with sound on.</p>
+      <p class="hint">Best played fullscreen with sound on. <a id="wipe-link" href="#" class="wipe">Reset campaign</a></p>
     </div>
   </div>
 
-  <!-- ============ Star Map (planet selection / travel) ============ -->
-  <div id="starmap" class="screen hidden">
-    <div class="starmap-inner">
-      <h2>STAR MAP — SELECT DESTINATION</h2>
-      <p class="starmap-sub">Choose a world to explore. Each is deadlier than the last.</p>
-      <div id="planet-list"></div>
-      <div class="starmap-footer">
-        <div id="starmap-stats"></div>
+  <!-- ============ Campaign Map ============ -->
+  <div id="campaign" class="screen hidden">
+    <div class="campaign-inner">
+      <div class="campaign-topbar">
+        <h2>THE RECLAMATION</h2>
+        <div id="campaign-stats"></div>
+        <div class="campaign-actions">
+          <button id="btn-armory" class="btn small">ARMORY</button>
+          <button id="btn-back-menu" class="btn small">MENU</button>
+        </div>
       </div>
+      <div id="act-list"></div>
+    </div>
+  </div>
+
+  <!-- ============ Briefing ============ -->
+  <div id="briefing" class="screen hidden">
+    <div class="menu-inner briefing-inner">
+      <p id="brief-act" class="brief-act">—</p>
+      <h2 id="brief-title">MISSION</h2>
+      <p id="brief-text" class="brief-body">—</p>
+      <div class="brief-objbox">
+        <div><span class="label">OBJECTIVE</span> <span id="brief-obj">—</span></div>
+        <div><span class="label">REWARD</span> <span id="brief-reward">—</span></div>
+      </div>
+      <div class="menu-buttons">
+        <button id="btn-deploy" class="btn btn-primary">DEPLOY</button>
+        <button id="btn-brief-armory" class="btn">ARMORY</button>
+        <button id="btn-brief-back" class="btn">BACK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Armory ============ -->
+  <div id="armory" class="screen hidden">
+    <div class="armory-inner">
+      <div class="armory-topbar">
+        <h2>ARMORY</h2>
+        <button id="btn-armory-done" class="btn small btn-primary">DONE</button>
+      </div>
+      <div id="armory-body"></div>
     </div>
   </div>
 
@@ -127,37 +155,39 @@
       <h2>PAUSED</h2>
       <div class="menu-buttons">
         <button id="btn-resume" class="btn btn-primary">RESUME</button>
-        <button id="btn-map" class="btn">STAR MAP</button>
-        <button id="btn-quit" class="btn">ABANDON MISSION</button>
+        <button id="btn-abandon" class="btn">ABANDON MISSION</button>
+        <button id="btn-quit" class="btn">MAIN MENU</button>
       </div>
     </div>
   </div>
 
-  <!-- ============ Between-wave / cleared ============ -->
-  <div id="cleared" class="screen hidden">
+  <!-- ============ Results ============ -->
+  <div id="results" class="screen hidden">
     <div class="menu-inner">
-      <h2 id="cleared-title">SECTOR SECURED</h2>
-      <p id="cleared-text"></p>
+      <h2 id="results-title">MISSION COMPLETE</h2>
+      <p id="results-stats"></p>
       <div class="menu-buttons">
-        <button id="btn-next-wave" class="btn btn-primary">CONTINUE</button>
-        <button id="btn-return-map" class="btn">RETURN TO SHIP</button>
+        <button id="btn-next-mission" class="btn btn-primary">NEXT MISSION</button>
+        <button id="btn-results-armory" class="btn">ARMORY</button>
+        <button id="btn-results-map" class="btn">CAMPAIGN MAP</button>
       </div>
     </div>
   </div>
 
-  <!-- ============ Death / Game Over ============ -->
+  <!-- ============ Game Over ============ -->
   <div id="gameover" class="screen hidden">
     <div class="menu-inner">
       <h2 class="danger">K.I.A.</h2>
       <p id="gameover-stats"></p>
       <div class="menu-buttons">
         <button id="btn-respawn" class="btn btn-primary">REDEPLOY</button>
-        <button id="btn-menu" class="btn">MAIN MENU</button>
+        <button id="btn-death-armory" class="btn">ARMORY</button>
+        <button id="btn-menu" class="btn">CAMPAIGN MAP</button>
       </div>
     </div>
   </div>
 
-  <!-- ============ Fatal error overlay ============ -->
+  <!-- ============ Fatal error ============ -->
   <div id="fatal" class="screen hidden">
     <div class="menu-inner">
       <h2 class="danger">SYSTEM FAILURE</h2>
@@ -166,18 +196,18 @@
     </div>
   </div>
 
-  <!-- Three.js (vendored, offline-capable UMD global) -->
   <script src="vendor/three.min.js"></script>
-
-  <!-- Game modules (load order matters: they attach to window.GAME) -->
   <script src="js/util.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/input.js"></script>
   <script src="js/hud.js"></script>
+  <script src="js/campaign.js"></script>
+  <script src="js/progression.js"></script>
   <script src="js/weapons.js"></script>
   <script src="js/world.js"></script>
   <script src="js/enemies.js"></script>
   <script src="js/player.js"></script>
+  <script src="js/armory.js"></script>
   <script src="js/game.js"></script>
   <script src="js/main.js"></script>
 </body>

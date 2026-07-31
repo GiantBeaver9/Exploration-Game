@@ -21,8 +21,10 @@
     this.alive = true;
     this.grenades = 3;
     this.grenadeObjs = [];
+    this.projObjs = [];      // player plasma projectiles
     this._wasFiring = false;
     this._wasRegen = 0;
+    this._hazTick = 0;
     this.raycaster = new THREE.Raycaster();
   }
 
@@ -36,17 +38,22 @@
     this.pos.set(spawnX || 0, EYE + G.world.groundHeight(spawnX || 0, spawnZ || 0), spawnZ || 0);
     this.vel.set(0, 0, 0);
     this.onGround = true;
-    this.hp = MAX_HP; this.alive = true;
-    this.grenades = 3;
-    this._wasFiring = false; this._wasRegen = 0;
+    this.maxHp = G.progression.maxHealth();
+    this.hp = this.maxHp; this.alive = true;
+    this.grenades = 3 + G.progression.grenadeBonus();
+    this._wasFiring = false; this._wasRegen = 0; this._hazTick = 0;
     this._clearGrenades();
+    this._clearProjectiles();
     G.hud.setHealth(this.hp, this.maxHp);
   };
 
   Player.prototype._clearGrenades = function () {
-    var self = this;
     this.grenadeObjs.forEach(function (g) { G.game.scene.remove(g.mesh); g.mesh.geometry.dispose(); g.mesh.material.dispose(); });
     this.grenadeObjs = [];
+  };
+  Player.prototype._clearProjectiles = function () {
+    this.projObjs.forEach(function (p) { G.game.scene.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose(); });
+    this.projObjs = [];
   };
 
   Player.prototype.damage = function (amount) {
@@ -89,7 +96,8 @@
     var forward = (inp.isDown("KeyW") ? 1 : 0) - (inp.isDown("KeyS") ? 1 : 0);
     var strafe = (inp.isDown("KeyD") ? 1 : 0) - (inp.isDown("KeyA") ? 1 : 0);
     var sprint = inp.isDown("ShiftLeft") || inp.isDown("ShiftRight");
-    var baseSpeed = G.weapons.ads ? 4.5 : (sprint ? 11 : 7);
+    var speedMul = G.progression.speedMul();
+    var baseSpeed = (G.weapons.ads ? 4.5 : (sprint ? 11 : 7)) * speedMul;
 
     // Direction vectors on the XZ plane
     var sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
@@ -121,10 +129,24 @@
     var groundY = G.world.groundHeight(this.pos.x, this.pos.z) + EYE;
     if (this.pos.y <= groundY) { this.pos.y = groundY; this.vel.y = 0; this.onGround = true; }
 
-    // --- Health regen (after not being hit for a while) ---
+    // --- Environmental hazard damage (lava / spores) ---
+    var dps = G.world.hazardDamageAt(this.pos.x, this.pos.z);
+    if (dps > 0) {
+      this._hazTick -= dt;
+      this.hp -= dps * dt;
+      this._wasRegen = 0;
+      if (this._hazTick <= 0) { this._hazTick = 0.25; G.hud.damage(); }
+      if (this.hp <= 0 && this.alive) { this.hp = 0; this.alive = false; G.hud.setHealth(0, this.maxHp); G.bus.emit("player-died"); return; }
+      G.hud.setHealth(this.hp, this.maxHp);
+    }
+
+    // --- Armor regen (after not being hit for a while) ---
+    var medic = G.progression.regenLevel();
+    var regenDelay = 5 - medic * 1.2;
+    var regenRate = 12 + medic * 8;
     if (this.hp < this.maxHp) {
       this._wasRegen += dt;
-      if (this._wasRegen > 5) { this.heal(12 * dt); }
+      if (this._wasRegen > regenDelay) { this.heal(regenRate * dt); }
     }
 
     // --- Weapon control ---
@@ -148,9 +170,10 @@
     }
     this._wasFiring = firePressed;
 
-    // --- Grenades ---
+    // --- Grenades & plasma projectiles ---
     if (inp.isDown("KeyQ")) this._tryGrenade();
     this._updateGrenades(dt);
+    this._updateProjectiles(dt);
 
     // --- Pickups ---
     this._checkPickups();
@@ -159,35 +182,106 @@
   Player.prototype._doShot = function (shot) {
     var origin = this.camera.getWorldPosition(new THREE.Vector3());
     var quat = this.camera.getWorldQuaternion(new THREE.Quaternion());
+
+    // Plasma launcher: spawn a travelling explosive projectile instead of hitscan
+    if (shot.projectile) {
+      var pdir = shot.shots[0].clone().applyQuaternion(quat).normalize();
+      this._spawnPlasma(origin, pdir, shot.damage, shot.blast || 7);
+      return;
+    }
+
     for (var i = 0; i < shot.shots.length; i++) {
       var dir = shot.shots[i].clone().applyQuaternion(quat).normalize();
       this.raycaster.set(origin, dir);
       this.raycaster.far = shot.range;
 
-      // Nearest enemy hit
       var eHits = this.raycaster.intersectObjects(G.enemies.hitMeshes, false);
       var enemyHit = eHits.length ? eHits[0] : null;
-
-      // Nearest blocker (wall) hit
+      var nHits = this.raycaster.intersectObjects(G.game.nestHitMeshes(), false);
+      var nestHit = nHits.length ? nHits[0] : null;
       var bHits = this.raycaster.intersectObjects(G.world.blockers, true);
       var blockDist = bHits.length ? bHits[0].distance : Infinity;
 
-      if (enemyHit && enemyHit.distance < blockDist) {
+      // Pick nearest of enemy / nest, if closer than a wall
+      var eD = enemyHit ? enemyHit.distance : Infinity;
+      var nD = nestHit ? nestHit.distance : Infinity;
+
+      if (enemyHit && eD <= nD && eD < blockDist) {
         var enemy = enemyHit.object.userData.enemyRef;
         if (enemy) {
-          // Headshot bonus: hit point high on the body
           var localY = enemyHit.point.y - enemy.group.position.y;
-          var head = (enemy.type !== "drone" && localY > enemy.def.size * 2.0);
+          var head = (enemy.type !== "drone" && enemy.type !== "healer" && !enemy.boss && localY > enemy.def.size * 2.0);
           var dmg = shot.damage * (head ? 2.2 : 1);
-          var res = G.enemies.damage(enemy, dmg, enemyHit.point);
+          var res = G.enemies.damage(enemy, dmg, enemyHit.point, dir);
           G.hud.hitmarker(res.killed);
           if (res.killed) G.game.onKill(enemy, head);
           else if (head) G.game.onHeadshot();
         }
+      } else if (nestHit && nD < blockDist) {
+        G.game.damageNest(nestHit.object, shot.damage);
+        G.hud.hitmarker(false);
       } else if (bHits.length && blockDist < shot.range) {
         this._spark(bHits[0].point, bHits[0].face ? bHits[0].face.normal : null);
       }
     }
+  };
+
+  // ---------------- Plasma projectiles ----------------
+  Player.prototype._spawnPlasma = function (origin, dir, damage, blast) {
+    var geo = new THREE.SphereGeometry(0.35, 12, 12);
+    var mat = new THREE.MeshBasicMaterial({ color: 0xcc88ff });
+    var mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(origin);
+    G.game.scene.add(mesh);
+    var light = new THREE.PointLight(0xaa66ff, 1.5, 12); mesh.add(light);
+    this.projObjs.push({ mesh: mesh, dir: dir.clone(), speed: 90, damage: damage, blast: blast, life: 4 });
+  };
+
+  Player.prototype._updateProjectiles = function (dt) {
+    for (var i = this.projObjs.length - 1; i >= 0; i--) {
+      var p = this.projObjs[i];
+      var step = p.speed * dt;
+      var from = p.mesh.position.clone();
+      p.mesh.position.addScaledVector(p.dir, step);
+      p.life -= dt;
+
+      // check collision along this step against enemies / nests / walls / ground
+      this.raycaster.set(from, p.dir);
+      this.raycaster.far = step + 0.5;
+      var hit = null;
+      var eH = this.raycaster.intersectObjects(G.enemies.hitMeshes, false);
+      var nH = this.raycaster.intersectObjects(G.game.nestHitMeshes(), false);
+      var bH = this.raycaster.intersectObjects(G.world.blockers, true);
+      var best = Infinity;
+      [eH[0], nH[0], bH[0]].forEach(function (h) { if (h && h.distance < best) { best = h.distance; hit = h; } });
+
+      var groundY = G.world.groundHeight(p.mesh.position.x, p.mesh.position.z);
+      if (hit) { this._plasmaExplode(hit.point, p.damage, p.blast); this._killProj(i); continue; }
+      if (p.mesh.position.y <= groundY || p.life <= 0) { this._plasmaExplode(p.mesh.position.clone(), p.damage, p.blast); this._killProj(i); continue; }
+    }
+  };
+
+  Player.prototype._killProj = function (i) {
+    var p = this.projObjs[i];
+    G.game.scene.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose();
+    this.projObjs.splice(i, 1);
+  };
+
+  Player.prototype._plasmaExplode = function (pos, damage, radius) {
+    G.audio.explosion();
+    G.enemies._burst(pos, 0xaa66ff, 24);
+    var list = G.enemies.enemies.slice();
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i]; if (e.dead) continue;
+      var dx = e.x - pos.x, dz = e.z - pos.z, d = Math.sqrt(dx * dx + dz * dz);
+      if (d < radius) {
+        var res = G.enemies.damage(e, damage * (1 - d / radius * 0.5), e.group.position, null);
+        if (res.killed) G.game.onKill(e, false);
+      }
+    }
+    G.game.splashNests(pos, radius, damage * 0.7);
+    var light = new THREE.PointLight(0xaa66ff, 6, 30); light.position.copy(pos); G.game.scene.add(light);
+    setTimeout(function () { G.game.scene.remove(light); }, 140);
   };
 
   Player.prototype._spark = function (point, normal) {
@@ -252,7 +346,9 @@
   Player.prototype._explode = function (pos) {
     G.audio.explosion();
     G.enemies._burst(pos, 0xffaa33, 30);
-    var radius = 9;
+    var demo = G.progression.grenadeBonus();
+    var radius = 9 + demo * 2;
+    var power = 180 * (1 + demo * 0.25);
     // Damage enemies in radius
     var list = G.enemies.enemies.slice();
     for (var i = 0; i < list.length; i++) {
@@ -260,11 +356,12 @@
       var dx = e.x - pos.x, dz = e.z - pos.z;
       var d = Math.sqrt(dx * dx + dz * dz);
       if (d < radius) {
-        var dmg = 180 * (1 - d / radius);
-        var res = G.enemies.damage(e, dmg, e.group.position);
+        var dmg = power * (1 - d / radius);
+        var res = G.enemies.damage(e, dmg, e.group.position, null);
         if (res.killed) G.game.onKill(e, false);
       }
     }
+    G.game.splashNests(pos, radius, power * 0.6);
     // Damage player if too close
     var pdx = this.pos.x - pos.x, pdz = this.pos.z - pos.z;
     var pd = Math.sqrt(pdx * pdx + pdz * pdz);
