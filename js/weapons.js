@@ -18,6 +18,11 @@
       rpm: 55, reload: 2.6, spread: 0.02, adsSpread: 0.0002, pellets: 1, range: 600, color: 0xff3b5c, recoil: 0.06, kick: 0.2 },
     { id: "plasma", name: "NOVA LANCE",   type: "plasma",  auto: false, damage: 90, mag: 4, reserve: 16, maxReserve: 32,
       rpm: 48, reload: 3.0, spread: 0.004, adsSpread: 0.002, pellets: 1, range: 420, color: 0xaa66ff, recoil: 0.07, kick: 0.22, blast: 7 },
+    // ARC PHASER: continuous beam. `damage` is damage-PER-SECOND. No reload —
+    // instead it builds heat and overheats if held too long.
+    { id: "phaser", name: "ARC PHASER",   type: "beam",    auto: true,  damage: 260, mag: 1, reserve: 0, maxReserve: 0,
+      rpm: 1, reload: 0, spread: 0.005, adsSpread: 0.002, pellets: 1, range: 115, color: 0x66ffee, recoil: 0.002, kick: 0.02,
+      heatUp: 0.34, heatDown: 0.55 },
   ];
 
   function WeaponSystem() {
@@ -30,7 +35,11 @@
     this.ads = false; this.adsBlend = 0;
     this.recoilPitch = 0; this.kickZ = 0; this.bob = 0;
     this.group = null; this.viewModels = []; this.muzzle = null; this.muzzleT = 0;
+    this.heat = 0; this.overheated = false; this.beamFiring = false;
   }
+
+  WeaponSystem.prototype.isBeam = function () { return this.def().type === "beam"; };
+  WeaponSystem.prototype.canBeam = function () { return this.isBeam() && !this.overheated; };
 
   WeaponSystem.prototype._buildEff = function () {
     var P = G.progression;
@@ -58,7 +67,9 @@
     this.current = 0;
     this.cooldown = 0; this.reloadT = 0; this.reloading = false;
     this.recoilPitch = 0; this.kickZ = 0; this.bob = 0;
+    this.heat = 0; this.overheated = false; this.beamFiring = false;
     this._rebuild();
+    this._show();   // sync HUD weapon name / ammo / heat-bar visibility
   };
 
   WeaponSystem.prototype._defIndex = function () { return this.loadout[this.current]; };
@@ -102,9 +113,13 @@
     if (d.type === "sniper") {
       var scope = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4, 12), bodyMat);
       scope.rotation.x = Math.PI / 2; scope.position.set(0, 0.14, -bodyLen * 0.4); g.add(scope);
-    } else if (d.type === "plasma") {
-      var emitter = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), accentMat);
+    } else if (d.type === "plasma" || d.type === "beam") {
+      var emitter = new THREE.Mesh(new THREE.SphereGeometry(d.type === "beam" ? 0.08 : 0.11, 12, 12), accentMat);
       emitter.position.set(0, 0.02, -bodyLen * 1.05); g.add(emitter);
+      if (d.type === "beam") {
+        var prong = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, bodyLen * 0.5, 6), accentMat);
+        prong.rotation.x = Math.PI / 2; prong.position.set(0, 0.08, -bodyLen); g.add(prong);
+      }
     }
 
     var mflMat = new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -122,7 +137,8 @@
     for (var i = 0; i < this.viewModels.length; i++) if (this.viewModels[i]) this.viewModels[i].visible = (i === di);
     this.muzzle = this.viewModels[di] ? this.viewModels[di].userData.muzzle : null;
     G.hud.setWeapon(this.def().name);
-    G.hud.setAmmo(this.cur().mag, this.cur().reserve);
+    if (this.isBeam()) { G.hud.setAmmoText("∞", ""); G.hud.showHeat(true); G.hud.setHeat(this.heat, this.overheated); }
+    else { G.hud.setAmmo(this.cur().mag, this.cur().reserve); G.hud.showHeat(false); }
     G.hud.setReloading(false);
   };
 
@@ -186,6 +202,16 @@
       }
     }
     if (this.muzzleT > 0) { this.muzzleT -= dt; if (this.muzzle) this.muzzle.material.opacity = Math.max(0, this.muzzleT / 0.05); }
+
+    // Beam heat / overheat
+    if (this.isBeam()) {
+      var bd = this.def();
+      if (this.beamFiring) { this.heat += dt * (bd.heatUp || 0.34); if (this.heat >= 1) { this.heat = 1; this.overheated = true; } }
+      else { this.heat -= dt * (bd.heatDown || 0.55); if (this.heat < 0) this.heat = 0; }
+      if (this.overheated && this.heat <= 0.02) this.overheated = false;
+      G.hud.setHeat(this.heat, this.overheated);
+    }
+
     var target = this.ads ? 1 : 0;
     this.adsBlend += (target - this.adsBlend) * Math.min(1, dt * 12);
     this.recoilPitch *= Math.max(0, 1 - dt * 8);

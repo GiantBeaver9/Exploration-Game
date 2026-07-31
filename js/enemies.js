@@ -31,6 +31,18 @@
     turret:  { hp: 220, speed: 0,   dmg: 18, range: 46,  melee: false, hover: 0,   size: 1.4,
                color: 0x777788, eye: 0xff4422, score: 300, xp: 22, name: "SWARM TURRET",
                shootCd: 0.7, projSpeed: 70, projColor: 0xff4422, stationary: true },
+    // ---- Psion: immobilizes the player with a channeled mind-beam that
+    //      slowly drains health. Counterplay: keep aiming and kill it. ----
+    psion:   { hp: 120, speed: 3.6, dmg: 0,  range: 30,  melee: false, hover: 2.6, size: 1.1,
+               color: 0x8844ff, eye: 0xff66ff, score: 360, xp: 34, name: "PSION",
+               channel: { dps: 9, time: 3.0, cd: 4.5, windup: 0.7 } },
+    // ---- Revenant: splits into two Stalkers when killed. ----
+    revenant:{ hp: 150, speed: 5.0, dmg: 20, range: 3.0, melee: true,  hover: 0,   size: 1.2,
+               color: 0x88aa77, eye: 0xbbff88, score: 280, xp: 24, name: "REVENANT",
+               split: { type: "stalker", count: 2 } },
+    // ---- Arc Wisp: fast, erratic flyer. ----
+    wisp:    { hp: 30,  speed: 13,  dmg: 12, range: 2.2, melee: true,  hover: 2.6, size: 0.6,
+               color: 0xffee66, eye: 0xffffff, score: 150, xp: 12, name: "ARC WISP" },
   };
 
   var BOSSES = {
@@ -56,10 +68,11 @@
 
   EnemyManager.prototype.clear = function () {
     var self = this;
-    this.enemies.forEach(function (e) { self.scene.remove(e.group); self._disposeGroup(e.group); });
+    this.enemies.forEach(function (e) { if (e.beamMesh) self._clearPsionBeam(e); self.scene.remove(e.group); self._disposeGroup(e.group); });
     this.projectiles.forEach(function (p) { self.scene.remove(p.mesh); });
     this._particles.forEach(function (p) { self.scene.remove(p.mesh); });
     this.enemies = []; this.projectiles = []; this._particles = []; this.hitMeshes = []; this.boss = null;
+    if (G.player) G.player.releaseMindLock();
   };
 
   EnemyManager.prototype._disposeGroup = function (group) {
@@ -120,12 +133,29 @@
     var s = def.size;
     var hitbox;
 
-    if (type === "drone" || type === "healer") {
-      var core = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 0), bodyMat);
+    if (type === "psion") {
+      // floating robed psychic: cone robe + orb head + glowing eye
+      var robe = new THREE.Mesh(new THREE.ConeGeometry(s * 0.9, s * 2.2, 7), bodyMat);
+      robe.position.y = 0; group.add(robe);
+      var phead = new THREE.Mesh(new THREE.SphereGeometry(s * 0.55, 12, 12), bodyMat);
+      phead.position.y = s * 1.3; group.add(phead);
+      var peye = new THREE.Mesh(new THREE.SphereGeometry(s * 0.25, 10, 10), eyeMat);
+      peye.position.set(0, s * 1.35, s * 0.45); group.add(peye);
+      var halo = new THREE.Mesh(new THREE.TorusGeometry(s * 0.9, 0.08, 8, 22), eyeMat);
+      halo.rotation.x = Math.PI / 2; halo.position.y = s * 1.9; group.add(halo);
+      group.userData.halo = halo; group.userData.psionEye = peye;
+      hitbox = phead;
+    } else if (type === "drone" || type === "healer" || type === "wisp") {
+      var ico = type === "wisp" ? new THREE.TetrahedronGeometry(s, 0) : new THREE.IcosahedronGeometry(s, 0);
+      var core = new THREE.Mesh(ico, bodyMat);
       group.add(core);
       var eye = new THREE.Mesh(new THREE.SphereGeometry(s * 0.35, 8, 8), eyeMat);
       eye.position.z = s * 0.8; group.add(eye);
-      if (type === "healer") {
+      if (type === "wisp") {
+        var glw = new THREE.Mesh(new THREE.SphereGeometry(s * 1.4, 10, 10),
+          new THREE.MeshBasicMaterial({ color: def.eye, transparent: true, opacity: 0.25 }));
+        group.add(glw); group.userData.glow = glw;
+      } else if (type === "healer") {
         var ring = new THREE.Mesh(new THREE.TorusGeometry(s * 1.6, 0.12, 8, 20), eyeMat);
         ring.rotation.x = Math.PI / 2; group.add(ring);
         group.userData.ring = ring;
@@ -273,7 +303,8 @@
   };
 
   // amount already includes weapon/perk mult. dir = incoming shot direction.
-  EnemyManager.prototype.damage = function (enemy, amount, hitPoint, dir) {
+  // silent = suppress the per-hit sound (used by the continuous phaser beam).
+  EnemyManager.prototype.damage = function (enemy, amount, hitPoint, dir, silent) {
     if (enemy.dead) return { killed: false };
 
     // Sentinel frontal shield
@@ -293,7 +324,7 @@
     if (enemy.boss) G.hud.showBoss(enemy.boss.cfg.name, Math.max(0, enemy.hp / enemy.maxHp));
 
     if (enemy.hp <= 0) { this._kill(enemy); return { killed: true, enemy: enemy }; }
-    G.audio.hit();
+    if (!silent) G.audio.hit();
     return { killed: false, enemy: enemy };
   };
 
@@ -303,6 +334,17 @@
     this._burst(enemy.group.position, enemy.def.color || 0xffaa33, big ? 60 : (enemy.type === "brute" ? 26 : 14));
     G.audio.explosion();
     if (enemy.boss) { G.hud.hideBoss(); this.boss = null; }
+    // Psion: clean up its mind-beam and release the player if it was channeling
+    if (enemy.type === "psion") { this._clearPsionBeam(enemy); if (enemy.channel > 0) G.player.releaseMindLock(); }
+    // Revenant: split into smaller foes on death
+    if (enemy.def.split && !enemy.isSplit) {
+      var sp = enemy.def.split, px = enemy.x, pz = enemy.z, tier = enemy.tier, self = this;
+      for (var q = 0; q < sp.count; q++) {
+        var a = (q / sp.count) * Math.PI * 2;
+        var child = this.spawn(sp.type, px + Math.cos(a) * 2, pz + Math.sin(a) * 2, tier);
+        child.isSplit = true; child.isAdd = true;
+      }
+    }
     this.scene.remove(enemy.group);
     this._disposeGroup(enemy.group);
     var i = this.enemies.indexOf(enemy);
@@ -358,6 +400,67 @@
     this._kill(enemy);
   };
 
+  // ---- Psion: channel a mind-beam that roots + drains the player ----
+  EnemyManager.prototype._updatePsion = function (e, dt, playerPos, dist, nx, nz, sepx, sepz) {
+    if (e.channel === undefined) { e.channel = 0; e.channelCd = e.def.channel.cd * 0.6; e.windup = 0; }
+    var ch = e.def.channel;
+
+    if (e.channel > 0) {
+      // Channeling: hold position, telegraph then drain.
+      e.channel -= dt;
+      var from = new THREE.Vector3(e.x, G.world.groundHeight(e.x, e.z) + e.hover + e.def.size * 1.3, e.z);
+      var to = new THREE.Vector3(playerPos.x, playerPos.y, playerPos.z);
+      if (e.windup > 0) {
+        e.windup -= dt;
+        this._updatePsionBeam(e, from, to, false); // charging telegraph
+      } else {
+        // active drain: root + damage the player
+        G.player.mindLock(this._scaleDmg(ch.dps) * dt, from);
+        this._updatePsionBeam(e, from, to, true);
+      }
+      if (e.channel <= 0) { e.channel = 0; e.channelCd = ch.cd; this._clearPsionBeam(e); if (e.windup <= 0) G.player.releaseMindLock(); }
+    } else {
+      // Reposition to a psychic stand-off range, then re-channel.
+      if (dist > 26) { e.x += (nx * e.def.speed + sepx) * dt; e.z += (nz * e.def.speed + sepz) * dt; }
+      else if (dist < 16) { e.x += (-nx * e.def.speed + sepx) * dt; e.z += (-nz * e.def.speed + sepz) * dt; }
+      else { e.x += (-nz * e.def.speed * 0.4 + sepx) * dt; e.z += (nx * e.def.speed * 0.4 + sepz) * dt; }
+      e.channelCd -= dt;
+      if (e.channelCd <= 0 && dist < e.def.range && dist > 8) {
+        e.channel = ch.time; e.windup = ch.windup;
+        G.audio.warp();
+      }
+    }
+    // visuals
+    if (e.group.userData.halo) e.group.userData.halo.rotation.z += dt * (e.channel > 0 ? 8 : 2);
+    if (e.group.userData.psionEye) e.group.userData.psionEye.material.color.setHex(e.channel > 0 && e.windup <= 0 ? 0xffffff : e.def.eye);
+  };
+
+  EnemyManager.prototype._updatePsionBeam = function (e, a, b, active) {
+    if (!e.beamMesh) {
+      var mat = new THREE.MeshBasicMaterial({ color: 0xcc66ff, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false });
+      e.beamMesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 8, 1, true), mat);
+      this.scene.add(e.beamMesh);
+    }
+    e.beamMesh.visible = true;
+    var radius = active ? 0.16 + Math.abs(Math.sin(G.game.time * 22)) * 0.06 : 0.05 + Math.abs(Math.sin(G.game.time * 30)) * 0.05;
+    e.beamMesh.material.opacity = active ? 0.8 : 0.35;
+    e.beamMesh.material.color.setHex(active ? 0xff66ff : 0x8844ff);
+    this._orientBeam(e.beamMesh, a, b, radius);
+  };
+
+  EnemyManager.prototype._clearPsionBeam = function (e) {
+    if (e.beamMesh) { this.scene.remove(e.beamMesh); e.beamMesh.geometry.dispose(); e.beamMesh.material.dispose(); e.beamMesh = null; }
+  };
+
+  // Orient a unit Y-cylinder to span from a -> b, with the given radius.
+  EnemyManager.prototype._orientBeam = function (mesh, a, b, radius) {
+    var dirv = new THREE.Vector3().subVectors(b, a);
+    var len = dirv.length() || 0.001;
+    mesh.position.copy(a).addScaledVector(dirv, 0.5);
+    mesh.scale.set(radius, len, radius);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirv.normalize());
+  };
+
   // ---- Main update ----
   EnemyManager.prototype.update = function (dt, playerPos, onDamage) {
     var i, e;
@@ -399,6 +502,8 @@
         e.x += (nx * e.def.speed + sepx * 2) * dt; e.z += (nz * e.def.speed + sepz * 2) * dt;
         if (e.group.userData.glow) e.group.userData.glow.material.opacity = 0.35 + Math.abs(Math.sin(now * 8)) * 0.4;
         if (dist <= e.def.range) { this._bomberBlow(e, playerPos, onDamage); continue; }
+      } else if (e.type === "psion") {
+        this._updatePsion(e, dt, playerPos, dist, nx, nz, sepx, sepz);
       } else if (e.def.stationary) {
         // turret: no move, just aim & fire
         e.attackCd -= dt;
@@ -406,7 +511,7 @@
         if (e.group.userData.barrel) e.group.userData.barrel.position.z = e.def.size * 0.4;
       } else if (e.def.melee) {
         if (dist > e.def.range) {
-          var jitter = e.type === "stalker" ? Math.sin(now * 6 + e.id) * 3 : 0;
+          var jitter = (e.type === "stalker" || e.type === "wisp") ? Math.sin(now * 6 + e.id) * (e.type === "wisp" ? 4.5 : 3) : 0;
           e.x += (nx * e.def.speed + sepx * 2 - nz * jitter * dt) * dt;
           e.z += (nz * e.def.speed + sepz * 2 + nx * jitter * dt) * dt;
         } else { e.attackCd -= dt; if (e.attackCd <= 0) { e.attackCd = 1.0; onDamage(this._scaleDmg(e.def.dmg)); } }
@@ -425,6 +530,7 @@
       // place + face
       var gy = G.world.groundHeight(e.x, e.z);
       e.group.position.x = e.x; e.group.position.z = e.z;
+      if (e.type === "wisp" && e.group.userData.glow) { e.group.userData.glow.material.opacity = 0.2 + Math.abs(Math.sin(now * 10 + e.id)) * 0.35; e.group.children[0].rotation.y += dt * 6; }
       if (e.hover) { e.group.position.y = gy + e.hover + Math.sin(now * 3 + e.id) * 0.3; e.group.rotation.y = Math.atan2(dx, dz); e.group.rotation.x = Math.sin(now * 8 + e.id) * 0.08; }
       else {
         e.group.position.y = gy; e.group.rotation.y = Math.atan2(dx, dz);

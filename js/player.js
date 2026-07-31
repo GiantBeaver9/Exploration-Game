@@ -22,6 +22,10 @@
     this.grenades = 3;
     this.grenadeObjs = [];
     this.projObjs = [];      // player plasma projectiles
+    this.rootedT = 0;        // >0 while mind-locked by a psion (cannot move)
+    this._mindOn = false;
+    this.beamMesh = null;    // ARC PHASER beam visual
+    this._beamTick = 0;
     this._wasFiring = false;
     this._wasRegen = 0;
     this._hazTick = 0;
@@ -42,8 +46,11 @@
     this.hp = this.maxHp; this.alive = true;
     this.grenades = 3 + G.progression.grenadeBonus();
     this._wasFiring = false; this._wasRegen = 0; this._hazTick = 0;
+    this.rootedT = 0; this._mindOn = false;
     this._clearGrenades();
     this._clearProjectiles();
+    this._hideBeam();
+    G.hud.mindLock(false);
     G.hud.setHealth(this.hp, this.maxHp);
   };
 
@@ -77,6 +84,26 @@
     G.hud.setHealth(this.hp, this.maxHp);
   };
 
+  // Called each active frame by a channeling Psion: root the player and drain HP.
+  Player.prototype.mindLock = function (dmgThisFrame, sourcePos) {
+    if (!this.alive) return;
+    this.rootedT = 0.2;            // refreshed while the beam is active
+    this.hp -= dmgThisFrame;
+    this._wasRegen = 0;
+    if (!this._mindOn) { this._mindOn = true; G.hud.mindLock(true); }
+    if (this.hp <= 0) {
+      this.hp = 0; this.alive = false;
+      G.hud.setHealth(0, this.maxHp); G.hud.mindLock(false); this._mindOn = false;
+      G.bus.emit("player-died");
+      return;
+    }
+    G.hud.setHealth(this.hp, this.maxHp);
+  };
+  Player.prototype.releaseMindLock = function () {
+    this.rootedT = 0;
+    if (this._mindOn) { this._mindOn = false; G.hud.mindLock(false); }
+  };
+
   // Apply accumulated mouse-look
   Player.prototype._applyLook = function () {
     var look = G.input.consumeLook();
@@ -92,10 +119,15 @@
 
     this._applyLook();
 
+    // --- Mind-lock: while rooted by a Psion, movement is disabled (you can
+    //     still aim and fire — kill the Psion to break free). ---
+    var rooted = this.rootedT > 0;
+    if (rooted) { this.rootedT -= dt; if (this.rootedT <= 0) this.releaseMindLock(); }
+
     // --- Movement input relative to yaw ---
-    var forward = (inp.isDown("KeyW") ? 1 : 0) - (inp.isDown("KeyS") ? 1 : 0);
-    var strafe = (inp.isDown("KeyD") ? 1 : 0) - (inp.isDown("KeyA") ? 1 : 0);
-    var sprint = inp.isDown("ShiftLeft") || inp.isDown("ShiftRight");
+    var forward = rooted ? 0 : (inp.isDown("KeyW") ? 1 : 0) - (inp.isDown("KeyS") ? 1 : 0);
+    var strafe = rooted ? 0 : (inp.isDown("KeyD") ? 1 : 0) - (inp.isDown("KeyA") ? 1 : 0);
+    var sprint = !rooted && (inp.isDown("ShiftLeft") || inp.isDown("ShiftRight"));
     var speedMul = G.progression.speedMul();
     var baseSpeed = (G.weapons.ads ? 4.5 : (sprint ? 11 : 7)) * speedMul;
 
@@ -112,7 +144,7 @@
 
     // --- Jump / gravity ---
     var gravity = (G.world.planet ? G.world.planet.gravity : 22);
-    if (this.onGround && inp.isDown("Space")) {
+    if (this.onGround && !rooted && inp.isDown("Space")) {
       this.vel.y = Math.sqrt(2 * gravity * 2.4); // jump height ~2.4
       this.onGround = false;
       G.audio.jump();
@@ -161,12 +193,21 @@
     // slight roll while strafing
     this.camera.rotation.z = -strafe * 0.02;
 
-    // Firing (auto vs semi)
+    // Firing — continuous beam (phaser) vs projectile/hitscan weapons
     var def = G.weapons.def();
     var firePressed = inp.mouse.down;
-    if (firePressed && (def.auto || !this._wasFiring)) {
-      var shot = G.weapons.tryFire();
-      if (shot) this._doShot(shot);
+    if (def.type === "beam") {
+      var firing = firePressed && G.weapons.canBeam();
+      G.weapons.beamFiring = firing;
+      if (firing) this._fireBeam(dt, def);
+      else this._hideBeam();
+    } else {
+      G.weapons.beamFiring = false;
+      this._hideBeam();
+      if (firePressed && (def.auto || !this._wasFiring)) {
+        var shot = G.weapons.tryFire();
+        if (shot) this._doShot(shot);
+      }
     }
     this._wasFiring = firePressed;
 
@@ -293,6 +334,65 @@
     G.game.scene.add(m);
     setTimeout(function () { G.game.scene.remove(m); geo.dispose(); mat.dispose(); }, 90);
   };
+
+  // ---------------- ARC PHASER continuous beam ----------------
+  Player.prototype._fireBeam = function (dt, def) {
+    var origin = this.camera.getWorldPosition(new THREE.Vector3());
+    var quat = this.camera.getWorldQuaternion(new THREE.Quaternion());
+    var dir = new THREE.Vector3(0, 0, -1).applyQuaternion(quat).normalize();
+    this.raycaster.set(origin, dir);
+    this.raycaster.far = def.range;
+
+    var eHits = this.raycaster.intersectObjects(G.enemies.hitMeshes, false);
+    var nHits = this.raycaster.intersectObjects(G.game.nestHitMeshes(), false);
+    var bHits = this.raycaster.intersectObjects(G.world.blockers, true);
+    var eD = eHits.length ? eHits[0].distance : Infinity;
+    var nD = nHits.length ? nHits[0].distance : Infinity;
+    var bD = bHits.length ? bHits[0].distance : Infinity;
+
+    var end = origin.clone().addScaledVector(dir, def.range);
+    var dps = def.damage;               // effDefs.damage is damage-per-second for beams
+
+    this._beamTick -= dt;
+    var tick = this._beamTick <= 0;
+    if (tick) this._beamTick = 0.09;
+
+    if (eHits.length && eD <= nD && eD < bD) {
+      end = eHits[0].point;
+      var enemy = eHits[0].object.userData.enemyRef;
+      if (enemy) {
+        var res = G.enemies.damage(enemy, dps * dt, eHits[0].point, dir, true);
+        if (res.killed) G.game.onKill(enemy, false);
+        if (tick) { G.hud.hitmarker(res.killed); G.audio.hit(); }
+      }
+    } else if (nHits.length && nD < bD) {
+      end = nHits[0].point;
+      G.game.damageNest(nHits[0].object, dps * dt);
+      if (tick) { G.hud.hitmarker(false); G.audio.hit(); }
+    } else if (bHits.length && bD < def.range) {
+      end = bHits[0].point;
+      if (tick) this._spark(bHits[0].point);
+    }
+
+    // Beam originates from the muzzle for looks
+    var start = origin.clone().addScaledVector(dir, 0.6);
+    if (G.weapons.muzzle) start = G.weapons.muzzle.getWorldPosition(new THREE.Vector3());
+    this._drawBeam(start, end, def.color);
+  };
+
+  Player.prototype._drawBeam = function (a, b, color) {
+    if (!this.beamMesh) {
+      var mat = new THREE.MeshBasicMaterial({ color: color || 0x66ffee, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+      this.beamMesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 8, 1, true), mat);
+      G.game.scene.add(this.beamMesh);
+    }
+    this.beamMesh.visible = true;
+    this.beamMesh.material.color.setHex(color || 0x66ffee);
+    var radius = 0.09 + Math.abs(Math.sin(G.game.time * 40)) * 0.05;
+    G.enemies._orientBeam(this.beamMesh, a, b, radius);
+  };
+
+  Player.prototype._hideBeam = function () { if (this.beamMesh) this.beamMesh.visible = false; };
 
   // ---------------- Grenades ----------------
   Player.prototype._tryGrenade = function () {

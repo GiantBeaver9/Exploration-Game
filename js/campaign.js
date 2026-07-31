@@ -17,11 +17,11 @@
 
   // Enemy pools flavor each region.
   var POOL = {
-    kharon: ["drone", "trooper", "brute", "bomber"],
-    veles:  ["drone", "trooper", "stalker", "sentinel", "bomber"],
-    xanadu: ["drone", "spitter", "healer", "stalker", "brute"],
-    erebus: ["trooper", "brute", "sentinel", "turret", "bomber"],
-    maw:    ["drone", "trooper", "brute", "spitter", "stalker", "sentinel", "healer", "bomber"],
+    kharon: ["drone", "trooper", "brute", "bomber", "wisp"],
+    veles:  ["drone", "trooper", "stalker", "sentinel", "bomber", "revenant"],
+    xanadu: ["drone", "spitter", "healer", "stalker", "brute", "psion", "wisp"],
+    erebus: ["trooper", "brute", "sentinel", "turret", "bomber", "revenant"],
+    maw:    ["drone", "trooper", "brute", "spitter", "stalker", "sentinel", "healer", "bomber", "psion", "revenant", "wisp"],
   };
 
   var ACTS = [

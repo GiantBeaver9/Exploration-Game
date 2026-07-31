@@ -14,7 +14,8 @@
       "reloading", "score-num", "killfeed", "toast", "hitmarker", "damage-vignette",
       "crosshair", "radar-blips", "boss-bar", "boss-name", "boss-fill",
       "xp-fill", "level-num", "nade-count", "waypoint", "waypoint-dist",
-      "wave-label", "enemies-label"];
+      "wave-label", "enemies-label", "heat-wrap", "heat-fill", "heat-label",
+      "ammo-count", "mindlock"];
     var self = this;
     ids.forEach(function (id) { self.el[id] = G.$id(id); });
   };
@@ -46,7 +47,27 @@
   HUD.prototype.setAmmo = function (mag, reserve) {
     this.el["ammo-mag"].textContent = mag;
     this.el["ammo-reserve"].textContent = reserve;
+    var sep = this.el["ammo-count"].querySelector(".ammo-sep");
+    if (sep) sep.style.visibility = "visible";
+    this.el["ammo-reserve"].style.display = "";
   };
+  HUD.prototype.setAmmoText = function (mag, reserve) {
+    this.el["ammo-mag"].textContent = mag;
+    this.el["ammo-reserve"].textContent = reserve;
+    var sep = this.el["ammo-count"].querySelector(".ammo-sep");
+    if (sep) sep.style.visibility = reserve ? "visible" : "hidden";
+    this.el["ammo-reserve"].style.display = reserve ? "" : "none";
+  };
+  // Beam heat gauge
+  HUD.prototype.showHeat = function (on) { if (this.el["heat-wrap"]) this.el["heat-wrap"].classList.toggle("hidden", !on); };
+  HUD.prototype.setHeat = function (pct, overheated) {
+    if (!this.el["heat-fill"]) return;
+    this.el["heat-fill"].style.width = G.util.clamp(pct, 0, 1) * 100 + "%";
+    this.el["heat-fill"].classList.toggle("hot", overheated || pct > 0.8);
+    if (this.el["heat-label"]) this.el["heat-label"].textContent = overheated ? "OVERHEAT — COOLING" : "HEAT";
+  };
+  // Psion mind-lock overlay
+  HUD.prototype.mindLock = function (on) { if (this.el["mindlock"]) this.el["mindlock"].classList.toggle("hidden", !on); };
   HUD.prototype.setReloading = function (on) {
     this.el["reloading"].classList.toggle("hidden", !on);
   };

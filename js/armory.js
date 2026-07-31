@@ -7,7 +7,7 @@
 
   var WEAPON_NAMES = {
     rifle: "PULSE RIFLE", scatter: "SCATTER GUN", smg: "NEEDLER SMG",
-    rail: "RAILGUN", plasma: "NOVA LANCE",
+    rail: "RAILGUN", plasma: "NOVA LANCE", phaser: "ARC PHASER",
   };
   var WEAPON_DESC = {
     rifle: "Reliable full-auto. Balanced damage and range.",
@@ -15,6 +15,7 @@
     smg: "Blistering fire rate, big magazine, low per-hit damage.",
     rail: "One-shot precision. Massive damage, tiny magazine.",
     plasma: "Explosive plasma bolts with splash damage.",
+    phaser: "Continuous energy beam — hold to melt. Overheats if held too long; no reload.",
   };
   var TRACK_NAMES = { damage: "DAMAGE", capacity: "MAG SIZE", handling: "HANDLING" };
 

@@ -43,7 +43,7 @@ to capture the mouse (pointer lock); press **Esc** to pause and release it.
 | `W A S D` | Move | `R` | Reload |
 | `Mouse` | Look | `Shift` | Sprint |
 | `Left Click` | Fire | `Space` | Jump |
-| `Right Click` | Aim down sights | `1`–`5` / Wheel | Switch weapon |
+| `Right Click` | Aim down sights | `1`–`6` / Wheel | Switch weapon |
 | `Q` | Throw grenade | `Esc` | Pause |
 
 ---
@@ -78,9 +78,11 @@ spend everything in the **Armory** between missions:
 - **8 perks** — Vitality (max armor), Marksman (damage), Fleet-Footed (speed),
   Quickdraw (reload), Bandolier (reserve ammo), Nano-Medic (regen),
   Demolitions (grenades), Leech Field (heal on kill).
-- **5 weapons** — Pulse Rifle, Scatter Gun, Needler SMG, Railgun, and the
-  explosive Nova Lance plasma launcher. Unlock with credits, then upgrade each
-  along **Damage / Mag Size / Handling** tracks.
+- **6 weapons** — Pulse Rifle, Scatter Gun, Needler SMG, Railgun, the explosive
+  Nova Lance plasma launcher, and the **Arc Phaser** — a continuous energy beam
+  you hold to melt targets, with a heat gauge that **overheats** instead of
+  reloading. Unlock with credits, then upgrade each along **Damage / Mag Size /
+  Handling** tracks.
 - **4 difficulty tiers** — Recruit → Soldier → Veteran → Legend, scaling enemy
   health, damage, and rewards.
 
@@ -88,7 +90,7 @@ spend everything in the **Armory** between missions:
 
 ## 👾 Enemies
 
-Nine hostile types plus five bosses, drawn from each world's pool:
+Twelve hostile types plus five bosses, drawn from each world's pool:
 
 - **Skitter Drone** — fast melee flyer
 - **Void Trooper** — ranged
@@ -99,14 +101,23 @@ Nine hostile types plus five bosses, drawn from each world's pool:
 - **Hive Node** — heals nearby enemies; kill it first
 - **Bomber** — rushes and self-detonates
 - **Swarm Turret** — stationary heavy gun (guards nests)
+- **Psion** — channels a **mind-beam** that *immobilizes you* and drains your
+  armor over time. You can still aim and fire — **kill it to break free.**
+- **Revenant** — splits into two Stalkers when it dies
+- **Arc Wisp** — tiny, blisteringly fast erratic flyer
+
+![Psion mind-lock](docs/psion.png)
+![Arc Phaser beam](docs/phaser.png)
 
 ## ⚔️ Combat depth
 
 Headshots (2.2×), aim-down-sights, per-weapon recoil/reload, hitmarkers, a
 damage vignette, killfeed, radar with boss/elite/objective blips, on-screen
-objective **waypoints**, grenades and plasma with splash damage, health/ammo
-pickups, armor regen when you break contact, and environmental **hazards**
-(lava pools, spore clouds) that punish standing still.
+objective **waypoints**, multiple kill methods (hitscan, projectile, splash
+grenades, explosive plasma, and the continuous Arc Phaser **beam**), the Psion's
+**mind-lock** that roots you mid-fight, health/ammo pickups, armor regen when
+you break contact, and environmental **hazards** (lava pools, spore clouds)
+that punish standing still.
 
 ---
 
