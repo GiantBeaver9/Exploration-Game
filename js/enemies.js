@@ -63,6 +63,11 @@
     broodmother: { name: "THE BROODMOTHER", hp: 5200,  size: 7,  color: 0xaa4488, eye: 0xff66cc, xp: 1000, score: 2200, adds: "drone",   cadence: 0.75 },
     colossus:    { name: "MAGMA COLOSSUS",  hp: 7000,  size: 8,  color: 0xdd4422, eye: 0xffcc00, xp: 1400, score: 2800, adds: "bomber",  cadence: 0.9 },
     nexus:       { name: "THE NEXUS MIND",  hp: 11000, size: 8.5, color: 0x9955ff, eye: 0x66ffff, xp: 3000, score: 5000, adds: "sentinel", cadence: 0.7, phases: 3 },
+    // Mind-beam boss: channels a mass psychic lock that roots and drains you.
+    overmind:    { name: "THE OVERMIND",    hp: 9000,  size: 8,  color: 0x8844ff, eye: 0xff66ff, xp: 2600, score: 4500, adds: "psion", cadence: 0.85, phases: 2, kind: "mind", mindDps: 16, mindTime: 3.0, mindWindup: 1.0 },
+    // Giant Night Nibbler: leaps into the sky and slams down. Weak point = mouth,
+    // only vulnerable while it roars (pre-leap) and while stunned (post-slam).
+    gorger:      { name: "THE GORGER",      hp: 9500,  size: 7,  color: 0x33475e, eye: 0xff5555, xp: 2800, score: 5000, adds: "nibbler", cadence: 1.0, phases: 2, kind: "leaper", slamDmg: 55, slamRadius: 11 },
   };
 
   function EnemyManager() {
@@ -80,11 +85,12 @@
 
   EnemyManager.prototype.clear = function () {
     var self = this;
-    this.enemies.forEach(function (e) { if (e.beamMesh) self._clearPsionBeam(e); self.scene.remove(e.group); self._disposeGroup(e.group); });
+    this.enemies.forEach(function (e) { if (e.beamMesh) self._clearPsionBeam(e); if (e.shadow) self._clearShadow(e); self.scene.remove(e.group); self._disposeGroup(e.group); });
     this.projectiles.forEach(function (p) { self.scene.remove(p.mesh); });
     this._particles.forEach(function (p) { self.scene.remove(p.mesh); });
     this.enemies = []; this.projectiles = []; this._particles = []; this.hitMeshes = []; this.boss = null;
     if (G.player) G.player.releaseMindLock();
+    if (G.hud) G.hud.weakPoint(false);
   };
 
   EnemyManager.prototype._disposeGroup = function (group) {
@@ -332,6 +338,27 @@
     }
     var light = new THREE.PointLight(cfg.eye, 2, 60); light.position.y = s + 2; group.add(light);
 
+    // Mind-beam boss gets a psychic halo
+    var mouth = null;
+    if (cfg.kind === "mind") {
+      var halo = new THREE.Mesh(new THREE.TorusGeometry(s * 1.4, 0.15, 8, 24), eyeMat);
+      halo.rotation.x = Math.PI / 2; halo.position.y = s + 2; group.add(halo);
+    }
+    // Giant nibbler: a huge maw as the weak point (its own hitbox)
+    if (cfg.kind === "leaper") {
+      var maw = new THREE.Mesh(new THREE.SphereGeometry(s * 0.7, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.6),
+        new THREE.MeshStandardMaterial({ color: 0x220808, emissive: 0xff2200, emissiveIntensity: 0.5, side: THREE.DoubleSide }));
+      maw.rotation.x = Math.PI * 0.72; maw.position.set(0, s + 1.4, s * 0.92);
+      group.add(maw); mouth = maw;
+      // fangs
+      for (var fg = 0; fg < 6; fg++) {
+        var fang = new THREE.Mesh(new THREE.ConeGeometry(s * 0.09, s * 0.4, 4), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+        var fa = (fg / 6) * Math.PI * 2;
+        fang.position.set(Math.cos(fa) * s * 0.5, s + 1.4, s * 0.95 + Math.sin(fa) * s * 0.2);
+        group.add(fang);
+      }
+    }
+
     group.position.set(x, 0, z);
     this.scene.add(group);
 
@@ -340,10 +367,12 @@
       id: G.util.uid(), type: "boss", def: { name: cfg.name, dmg: this._scaleDmg(30), score: cfg.score, xp: cfg.xp, size: s, range: 6 },
       group: group, hitbox: core, hp: hp, maxHp: hp, x: x, z: z,
       attackCd: 2, hover: 0, radius: s * 1.1, walk: 0, dead: false, tier: tier || 1,
-      isAdd: false, elite: false,
+      isAdd: false, elite: false, extraHits: [], mouth: mouth, mouthOpen: false,
+      leapState: "ground", leapT: 2.5, airY: 0, shadow: null,
       boss: { cfg: cfg, id: bossId, mode: 0, modeT: 0, phase: 1, eye: eye, core: core, light: light },
     };
     core.userData.enemyRef = enemy;
+    if (mouth) { mouth.userData.enemyRef = enemy; mouth.userData.weak = true; enemy.extraHits = [mouth]; }
     this.enemies.push(enemy);
     this.boss = enemy;
     this._rebuildHitMeshes();
@@ -353,7 +382,13 @@
 
   EnemyManager.prototype._rebuildHitMeshes = function () {
     // Burrowed diggers are underground and cannot be shot.
-    this.hitMeshes = this.enemies.filter(function (e) { return !e.dead && !e.underground; }).map(function (e) { return e.hitbox; });
+    var out = [];
+    this.enemies.forEach(function (e) {
+      if (e.dead || e.underground) return;
+      out.push(e.hitbox);
+      if (e.extraHits) e.extraHits.forEach(function (m) { out.push(m); });
+    });
+    this.hitMeshes = out;
   };
 
   // ---- Anti-intelligence (Discord Beam) charm ----
@@ -453,7 +488,12 @@
     var big = enemy.boss || enemy.elite;
     this._burst(enemy.group.position, enemy.def.color || 0xffaa33, big ? 60 : (enemy.type === "brute" ? 26 : 14));
     G.audio.explosion();
-    if (enemy.boss) { G.hud.hideBoss(); this.boss = null; }
+    if (enemy.boss) {
+      G.hud.hideBoss(); this.boss = null;
+      // clean up special-boss visuals + release any effects on the player
+      this._clearPsionBeam(enemy); this._clearShadow(enemy);
+      G.hud.weakPoint(false); G.player.releaseMindLock();
+    }
     // Psion: clean up its mind-beam and release the player if it was channeling
     if (enemy.type === "psion") { this._clearPsionBeam(enemy); if (enemy.channel > 0) G.player.releaseMindLock(); }
     // Revenant: split into smaller foes on death
@@ -730,6 +770,9 @@
     b.phase = Math.max(1, Math.ceil(frac * phases)) ;
     var speedUp = 1 + (phases - b.phase) * 0.5;
 
+    if (b.cfg.kind === "mind") { this._updateMindBoss(e, dt, playerPos, dist, nx, nz, speedUp, onDamage); return; }
+    if (b.cfg.kind === "leaper") { this._updateLeaperBoss(e, dt, playerPos, dist, nx, nz, speedUp, onDamage); return; }
+
     // slow approach, keep some distance
     if (dist > 16) { e.x += nx * 3.2 * speedUp * dt; e.z += nz * 3.2 * speedUp * dt; }
     else if (dist < 10) { e.x -= nx * 2 * dt; e.z -= nz * 2 * dt; }
@@ -769,6 +812,106 @@
     e.group.rotation.y = Math.atan2(playerPos.x - e.x, playerPos.z - e.z);
     if (b.core) b.core.rotation.y += dt * 0.6;
     if (b.eye) b.eye.material.color.setHex(b.phase >= 2 ? b.cfg.eye : 0xff2222);
+  };
+
+  // ---- Mind-beam boss: channels a mass psychic lock (roots + drains). ----
+  EnemyManager.prototype._updateMindBoss = function (e, dt, playerPos, dist, nx, nz, speedUp, onDamage) {
+    var b = e.boss, cfg = b.cfg;
+    // Lead with the signature mind-beam (mode 2 -> first cycle rolls to mode 0).
+    if (b.channel === undefined) { b.channel = 0; b.windup = 0; b.modeT = 2.5; b.mode = 2; }
+
+    if (b.channel > 0) {
+      b.channel -= dt;
+      var from = new THREE.Vector3(e.x, G.world.groundHeight(e.x, e.z) + e.def.size + 2, e.z);
+      var to = new THREE.Vector3(playerPos.x, playerPos.y, playerPos.z);
+      if (b.windup > 0) { b.windup -= dt; this._updatePsionBeam(e, from, to, false); }
+      else { G.player.mindLock(this._scaleDmg(cfg.mindDps) * dt, from); this._updatePsionBeam(e, from, to, true); }
+      if (b.channel <= 0) { b.channel = 0; this._clearPsionBeam(e); if (b.windup <= 0) G.player.releaseMindLock(); }
+    } else {
+      // hover at range, cycle: mind-beam -> summon psions -> volley
+      if (dist > 22) { e.x += nx * 3 * speedUp * dt; e.z += nz * 3 * speedUp * dt; }
+      else if (dist < 14) { e.x -= nx * 2 * dt; e.z -= nz * 2 * dt; }
+      var col = G.world.collide(e.x, e.z, e.radius); e.x = col.x; e.z = col.z;
+      b.modeT -= dt;
+      if (b.modeT <= 0) {
+        b.mode = (b.mode + 1) % 3; b.modeT = (3.0 / cfg.cadence) / speedUp;
+        var from2 = e.group.position.clone(); from2.y += e.def.size + 2;
+        if (b.mode === 0) { b.channel = cfg.mindTime; b.windup = cfg.mindWindup; G.audio.warp(); }
+        else if (b.mode === 1) { var n = 2 + b.phase; for (var s = 0; s < n; s++) { var sa = Math.random() * Math.PI * 2, sd = G.util.rand(10, 18); this.spawnAt(cfg.adds, e.x + Math.cos(sa) * sd, e.z + Math.sin(sa) * sd, e.tier); } }
+        else { var base = Math.atan2(playerPos.x - e.x, playerPos.z - e.z); for (var a = -3; a <= 3; a++) { var ang = base + a * 0.16; this._shootProj(from2, new THREE.Vector3(Math.sin(ang), 0.05, Math.cos(ang)), 46, this._scaleDmg(15), cfg.eye, false, 0); } }
+      }
+    }
+    var gy = G.world.groundHeight(e.x, e.z);
+    e.group.position.set(e.x, gy, e.z);
+    e.group.rotation.y = Math.atan2(playerPos.x - e.x, playerPos.z - e.z);
+    if (b.core) b.core.rotation.y += dt * (b.channel > 0 ? 3 : 0.6);
+  };
+
+  // ---- Giant Night Nibbler: leap into the sky, slam down. Weak point = mouth,
+  //      exposed while roaring (pre-leap) and while stunned (post-slam). ----
+  EnemyManager.prototype._updateLeaperBoss = function (e, dt, playerPos, dist, nx, nz, speedUp, onDamage) {
+    var b = e.boss, cfg = b.cfg;
+    e.leapT -= dt;
+    var gy = G.world.groundHeight(e.x, e.z);
+
+    if (e.leapState === "ground") {
+      // stalk the player
+      if (dist > 10) { e.x += nx * 5 * speedUp * dt; e.z += nz * 5 * speedUp * dt; }
+      var c0 = G.world.collide(e.x, e.z, e.radius); e.x = c0.x; e.z = c0.z;
+      e.mouthOpen = false;
+      if (e.leapT <= 0) { e.leapState = "roar"; e.leapT = 1.6; e.mouthOpen = true; G.audio.hurt(); }
+    } else if (e.leapState === "roar") {
+      // telegraph: mouth open (VULNERABLE), then jump
+      e.mouthOpen = true;
+      if (e.mouth) e.mouth.material.emissiveIntensity = 0.5 + Math.abs(Math.sin(G.game.time * 12)) * 0.6;
+      if (e.leapT <= 0) { e.leapState = "air"; e.leapT = 1.5; e.mouthOpen = false; e.landX = playerPos.x; e.landZ = playerPos.z; this._makeShadow(e); G.audio.jump(); }
+    } else if (e.leapState === "air") {
+      // high in the sky, hard to hit; track landing spot toward the player
+      e.airY = Math.min(60, e.airY + 120 * dt);
+      e.landX += (playerPos.x - e.landX) * Math.min(1, dt * 1.5);
+      e.landZ += (playerPos.z - e.landZ) * Math.min(1, dt * 1.5);
+      if (e.shadow) { e.shadow.position.set(e.landX, G.world.groundHeight(e.landX, e.landZ) + 0.2, e.landZ); var sc = 1 + (e.leapT / 1.5) * 1.5; e.shadow.scale.setScalar(sc); }
+      if (e.leapT <= 0) { e.leapState = "slam"; e.x = e.landX; e.z = e.landZ; }
+    } else if (e.leapState === "slam") {
+      // crash down; big AoE at the landing spot (dodge with a dash!)
+      e.airY -= 200 * dt;
+      if (e.airY <= 0) {
+        e.airY = 0;
+        this._burst(new THREE.Vector3(e.x, gy, e.z), cfg.eye, 40); G.audio.explosion();
+        var ddx = playerPos.x - e.x, ddz = playerPos.z - e.z;
+        if (Math.sqrt(ddx * ddx + ddz * ddz) < cfg.slamRadius) onDamage(this._scaleDmg(cfg.slamDmg));
+        // spawn a few nibblers on impact
+        for (var q = 0; q < 3; q++) { var qa = Math.random() * Math.PI * 2; this.spawnAt("nibbler", e.x + Math.cos(qa) * 4, e.z + Math.sin(qa) * 4, e.tier); }
+        this._clearShadow(e);
+        e.leapState = "stunned"; e.leapT = 2.4; e.mouthOpen = true;
+      }
+    } else if (e.leapState === "stunned") {
+      // recovering: mouth open (VULNERABLE)
+      e.mouthOpen = true;
+      if (e.mouth) e.mouth.material.emissiveIntensity = 0.5 + Math.abs(Math.sin(G.game.time * 10)) * 0.6;
+      if (e.leapT <= 0) { e.leapState = "ground"; e.leapT = 3.0 / cfg.cadence; e.mouthOpen = false; }
+    }
+
+    // HUD weak-point callout (only for the live boss)
+    G.hud.weakPoint(!!e.mouthOpen);
+
+    // place (rise while airborne)
+    e.group.position.set(e.x, gy + e.airY, e.z);
+    e.group.rotation.y = Math.atan2(playerPos.x - e.x, playerPos.z - e.z);
+    // wobble like a giant nibbler
+    e.group.rotation.z = Math.sin(G.game.time * 6) * 0.12;
+    if (e.mouth && !e.mouthOpen) e.mouth.material.emissiveIntensity = 0.5;
+  };
+
+  EnemyManager.prototype._makeShadow = function (e) {
+    if (e.shadow) return;
+    var sh = new THREE.Mesh(new THREE.CircleGeometry(e.boss.cfg.slamRadius, 24),
+      new THREE.MeshBasicMaterial({ color: 0xff3311, transparent: true, opacity: 0.4, side: THREE.DoubleSide }));
+    sh.rotation.x = -Math.PI / 2; sh.position.set(e.landX, G.world.groundHeight(e.landX, e.landZ) + 0.2, e.landZ);
+    this.scene.add(sh); e.shadow = sh;
+  };
+  EnemyManager.prototype._clearShadow = function (e) {
+    if (e.shadow) { this.scene.remove(e.shadow); e.shadow.geometry.dispose(); e.shadow.material.dispose(); e.shadow = null; }
   };
 
   EnemyManager.prototype._updateProjectiles = function (dt, playerPos, onDamage) {

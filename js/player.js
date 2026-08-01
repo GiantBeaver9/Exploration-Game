@@ -26,15 +26,52 @@
     this._mindOn = false;
     this.beamMesh = null;    // ARC PHASER beam visual
     this._beamTick = 0;
+    this.dashT = 0;          // >0 while dashing (dodge)
+    this.dashCd = 0;         // dash cooldown remaining
+    this.invulnT = 0;        // i-frames (dodge negates damage)
+    this.dashDir = new THREE.Vector3();
+    this._tap = { code: "", time: -1 };
     this._wasFiring = false;
     this._wasRegen = 0;
     this._hazTick = 0;
     this.raycaster = new THREE.Raycaster();
   }
 
+  var DASH_DUR = 0.18, DASH_SPEED = 27, DASH_CD = 0.9, DASH_IFRAME = 0.32;
+
   Player.prototype.init = function (camera) {
     this.camera = camera;
     this.camera.rotation.order = "YXZ";
+    var self = this;
+    // Double-tap a movement key to dash/dodge in that direction.
+    G.bus.on("key", function (code) { self._onKey(code); });
+  };
+
+  Player.prototype._onKey = function (code) {
+    if (!this.alive) return;
+    var dirs = { KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
+    if (!dirs[code]) return;
+    var now = G.game.time;
+    if (this._tap.code === code && (now - this._tap.time) < 0.3) {
+      this._tryDash(dirs[code][0], dirs[code][1]);
+      this._tap.time = -1;
+    } else {
+      this._tap.code = code; this._tap.time = now;
+    }
+  };
+
+  // localX/localZ: strafe (+right) / forward (-forward) in view space
+  Player.prototype._tryDash = function (localX, localZ) {
+    if (this.dashCd > 0 || this.dashT > 0) return;
+    var sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
+    this.dashDir.set((-sinY * localZ) + (cosY * localX), 0, (-cosY * localZ) + (-sinY * localX));
+    if (this.dashDir.lengthSq() < 0.0001) this.dashDir.set(cosY, 0, -sinY);
+    this.dashDir.normalize();
+    this.dashT = DASH_DUR; this.dashCd = DASH_CD; this.invulnT = DASH_IFRAME;
+    // dashing shrugs off a psion's mind-lock
+    if (this.rootedT > 0) this.releaseMindLock();
+    G.audio.dash();
+    G.hud.dashFlash();
   };
 
   Player.prototype.reset = function (spawnX, spawnZ) {
@@ -47,6 +84,7 @@
     this.grenades = 3 + G.progression.grenadeBonus();
     this._wasFiring = false; this._wasRegen = 0; this._hazTick = 0;
     this.rootedT = 0; this._mindOn = false;
+    this.dashT = 0; this.dashCd = 0; this.invulnT = 0; this._tap = { code: "", time: -1 };
     this._clearGrenades();
     this._clearProjectiles();
     this._hideBeam();
@@ -65,6 +103,7 @@
 
   Player.prototype.damage = function (amount) {
     if (!this.alive) return;
+    if (this.invulnT > 0) { G.hud.dashFlash(); return; } // dodged
     this.hp -= amount;
     this._wasRegen = 0; // reset regen delay
     G.hud.damage();
@@ -141,6 +180,16 @@
 
     this.vel.x = dirX * baseSpeed;
     this.vel.z = dirZ * baseSpeed;
+
+    // --- Dodge dash (timers + velocity override) ---
+    if (this.dashCd > 0) this.dashCd -= dt;
+    if (this.invulnT > 0) this.invulnT -= dt;
+    if (this.dashT > 0) {
+      this.dashT -= dt;
+      this.vel.x = this.dashDir.x * DASH_SPEED;
+      this.vel.z = this.dashDir.z * DASH_SPEED;
+    }
+    G.hud.setDash(this.dashCd <= 0, this.dashCd > 0 ? 1 - this.dashCd / DASH_CD : 1);
 
     // --- Jump / gravity ---
     var gravity = (G.world.planet ? G.world.planet.gravity : 22);
@@ -284,11 +333,18 @@
       if (enemyHit && eD <= nD && eD < blockDist) {
         var enemy = enemyHit.object.userData.enemyRef;
         if (enemy) {
-          var localY = enemyHit.point.y - enemy.group.position.y;
-          var head = (enemy.type !== "drone" && enemy.type !== "healer" && !enemy.boss && localY > enemy.def.size * 2.0);
-          var dmg = shot.damage * (head ? 2.2 : 1);
+          var dmg, head = false, weak = false;
+          if (enemy.boss && enemy.boss.cfg.kind === "leaper") {
+            // Giant nibbler: only the mouth (weak point) hurts it, and only when open
+            if (enemyHit.object.userData.weak && enemy.mouthOpen) { weak = true; dmg = shot.damage * 4; }
+            else dmg = shot.damage * 0.15; // armored hide
+          } else {
+            var localY = enemyHit.point.y - enemy.group.position.y;
+            head = (enemy.type !== "drone" && enemy.type !== "healer" && !enemy.boss && localY > enemy.def.size * 2.0);
+            dmg = shot.damage * (head ? 2.2 : 1);
+          }
           var res = G.enemies.damage(enemy, dmg, enemyHit.point, dir);
-          G.hud.hitmarker(res.killed);
+          G.hud.hitmarker(res.killed || weak);
           if (res.killed) G.game.onKill(enemy, head);
           else if (head) G.game.onHeadshot();
         }

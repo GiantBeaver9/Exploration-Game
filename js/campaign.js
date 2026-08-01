@@ -130,6 +130,18 @@
           objText: "Defeat THE NEXUS MIND", reward: { credits: 5000, xp: 3000 } },
       ],
     },
+    {
+      id: "act6", name: "ACT VI — APEX PREDATORS", planet: "maw",
+      intro: "The Swarm is broken — but two apex horrors still stalk the void. End them, and nothing is left to fear.",
+      missions: [
+        { id: "6-1", name: "The Overmind", type: "boss", tier: 11, boss: "overmind", pool: POOL.maw,
+          brief: "A colossal Psion, the hive's shared mind. It will seize your body from across the field — dash to shrug off its grip, and put it down.",
+          objText: "Defeat THE OVERMIND", reward: { credits: 5500, xp: 3200 } },
+        { id: "6-2", name: "The Gorger", type: "boss", tier: 12, boss: "gorger", pool: POOL.maw,
+          brief: "A Night Nibbler grown monstrous. It leaps miles into the sky and comes down like a meteor — DASH clear of its shadow. Its armored hide shrugs off fire; only its open maw is vulnerable, when it roars and when it's stunned.",
+          objText: "Defeat THE GORGER — hit the mouth", reward: { credits: 6500, xp: 4000 } },
+      ],
+    },
   ];
 
   function Campaign() { this.acts = ACTS; }

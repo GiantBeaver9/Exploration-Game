@@ -15,7 +15,7 @@
       "crosshair", "radar-blips", "boss-bar", "boss-name", "boss-fill",
       "xp-fill", "level-num", "nade-count", "waypoint", "waypoint-dist",
       "wave-label", "enemies-label", "heat-wrap", "heat-fill", "heat-label",
-      "ammo-count", "mindlock"];
+      "ammo-count", "mindlock", "dash-ind", "dash-fill", "dash-flash", "weakpoint"];
     var self = this;
     ids.forEach(function (id) { self.el[id] = G.$id(id); });
   };
@@ -68,6 +68,20 @@
   };
   // Psion mind-lock overlay
   HUD.prototype.mindLock = function (on) { if (this.el["mindlock"]) this.el["mindlock"].classList.toggle("hidden", !on); };
+
+  // Dodge dash indicator + flash
+  HUD.prototype.setDash = function (ready, frac) {
+    if (!this.el["dash-ind"]) return;
+    this.el["dash-ind"].classList.toggle("ready", ready);
+    if (this.el["dash-fill"]) this.el["dash-fill"].style.width = G.util.clamp(frac, 0, 1) * 100 + "%";
+  };
+  HUD.prototype.dashFlash = function () {
+    var f = this.el["dash-flash"]; if (!f) return;
+    f.classList.remove("show"); void f.offsetWidth; f.classList.add("show");
+  };
+
+  // Boss weak-point callout
+  HUD.prototype.weakPoint = function (on) { if (this.el["weakpoint"]) this.el["weakpoint"].classList.toggle("hidden", !on); };
   HUD.prototype.setReloading = function (on) {
     this.el["reloading"].classList.toggle("hidden", !on);
   };

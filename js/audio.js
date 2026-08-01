@@ -139,6 +139,22 @@
     osc.start(t); osc.stop(t + 0.16);
   };
 
+  Audio.prototype.dash = function () {
+    if (this.muted || !this.ctx) return;
+    var t = this.ctx.currentTime, dur = 0.22;
+    var buf = this.ctx.createBuffer(1, this.ctx.sampleRate * dur, this.ctx.sampleRate);
+    var data = buf.getChannelData(0);
+    for (var i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 1.4);
+    var src = this.ctx.createBufferSource(); src.buffer = buf;
+    var filt = this.ctx.createBiquadFilter(); filt.type = "bandpass";
+    filt.frequency.setValueAtTime(1800, t);
+    filt.frequency.exponentialRampToValueAtTime(400, t + dur);
+    filt.Q.value = 1.2;
+    src.connect(filt);
+    this._env(filt, 0.5, 0.002, dur, t);
+    src.start(t);
+  };
+
   Audio.prototype.warp = function () {
     if (this.muted || !this.ctx) return;
     var t = this.ctx.currentTime, dur = 1.4;

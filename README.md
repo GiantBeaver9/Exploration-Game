@@ -2,7 +2,7 @@
 
 **A Call of Duty × Starfield hybrid** — a first-person space-combat **campaign**
 that runs entirely in your web browser. The Nova fleet has fallen to the alien
-**Swarm**. Fight through **5 acts and 25 missions** across five worlds, earn
+**Swarm**. Fight through **6 acts and 27 missions** across five worlds, earn
 credits and XP, upgrade your arsenal and perks in the **Armory**, and reclaim
 the frontier one sector at a time.
 
@@ -43,14 +43,15 @@ to capture the mouse (pointer lock); press **Esc** to pause and release it.
 | `W A S D` | Move | `R` | Reload |
 | `Mouse` | Look | `Shift` | Sprint |
 | `Left Click` | Fire | `Space` | Jump |
-| `Right Click` | Aim down sights | `1`–`6` / Wheel | Switch weapon |
+| `Right Click` | Aim down sights | `1`–`9` / Wheel | Switch weapon |
 | `Q` | Throw grenade | `Esc` | Pause |
+| `A A` / `D D` (double-tap) | **Dodge dash** (brief i-frames; also breaks a mind-lock) | | |
 
 ---
 
 ## 🪖 The campaign
 
-Five acts, each on its own world with its own biome, gravity, sky, enemy pool,
+Six acts, each on its own world with its own biome, gravity, sky, enemy pool,
 and an act **boss**. Every act mixes several **mission types**:
 
 - **Survive** — hold out against escalating waves.
@@ -67,6 +68,19 @@ and an act **boss**. Every act mixes several **mission types**:
 | III — Green Hell | Xanadu | Alien Jungle (spore hazard) | The Broodmother |
 | IV — Inferno | Erebus IX | Volcanic Hell (lava hazard) | Magma Colossus |
 | V — The Maw | The Maw | Void Anomaly | The Nexus Mind |
+| VI — Apex Predators | The Maw | Void Anomaly | **The Overmind** & **The Gorger** |
+
+Two signature bosses close out the campaign:
+
+- **The Overmind** — a colossal Psion that channels a **mind-beam** from across the
+  arena, rooting you and draining your armor. Keep firing, or **dash** to break its
+  grip.
+- **The Gorger** — a giant Night Nibbler that **leaps into the sky** and slams down
+  like a meteor (dash clear of its shadow!). Its armored hide shrugs off fire —
+  only its **open mouth** is a weak point, exposed when it roars and while stunned.
+
+![The Overmind mind-beam boss](docs/overmind.png)
+![The Gorger — weak-point mouth](docs/gorger.png)
 
 ![Campaign map](docs/campaign.png)
 
@@ -95,7 +109,7 @@ spend everything in the **Armory** between missions:
 
 ## 👾 Enemies
 
-Fifteen hostile types plus five bosses, drawn from each world's pool:
+Fifteen hostile types plus seven bosses, drawn from each world's pool:
 
 - **Skitter Drone** — fast melee flyer
 - **Void Trooper** — ranged
@@ -124,10 +138,11 @@ Fifteen hostile types plus five bosses, drawn from each world's pool:
 Headshots (2.2×), aim-down-sights, per-weapon recoil/reload, hitmarkers, a
 damage vignette, killfeed, radar with boss/elite/objective blips, on-screen
 objective **waypoints**, multiple kill methods (hitscan, projectile, splash
-grenades, explosive plasma, and the continuous Arc Phaser **beam**), the Psion's
-**mind-lock** that roots you mid-fight, health/ammo pickups, armor regen when
-you break contact, and environmental **hazards** (lava pools, spore clouds)
-that punish standing still.
+grenades, explosive plasma, and the continuous Arc Phaser **beam**), a **dodge
+dash** with i-frames (double-tap a direction), the Psion's **mind-lock** that
+roots you mid-fight, boss **weak-points** (the Gorger's mouth), health/ammo
+pickups, armor regen when you break contact, and environmental **hazards** (lava
+pools, spore clouds) that punish standing still.
 
 ---
 
