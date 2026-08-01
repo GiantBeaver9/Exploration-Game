@@ -23,6 +23,17 @@
     { id: "phaser", name: "ARC PHASER",   type: "beam",    auto: true,  damage: 260, mag: 1, reserve: 0, maxReserve: 0,
       rpm: 1, reload: 0, spread: 0.005, adsSpread: 0.002, pellets: 1, range: 115, color: 0x66ffee, recoil: 0.002, kick: 0.02,
       heatUp: 0.34, heatDown: 0.55 },
+    // RIOT SHOTGUN: full-auto scattergun — wider, faster, bigger mag than the Scatter Gun.
+    { id: "autosg",  name: "RIOT SHOTGUN", type: "shotgun", auto: true,  damage: 11, mag: 10, reserve: 60, maxReserve: 120,
+      rpm: 260, reload: 2.1, spread: 0.11, adsSpread: 0.07, pellets: 12, range: 55, color: 0xff8844, recoil: 0.035, kick: 0.1 },
+    // THUMPER GL: lobbed grenade rounds that explode on impact with splash.
+    { id: "gl",      name: "THUMPER GL",   type: "launcher", auto: false, damage: 120, mag: 4, reserve: 24, maxReserve: 48,
+      rpm: 75, reload: 2.5, spread: 0.01, adsSpread: 0.006, pellets: 1, range: 260, color: 0x88ff55, recoil: 0.05, kick: 0.16, blast: 9 },
+    // DISCORD BEAM (anti-intelligence): turns an alien against its own kind.
+    // Only 3 charges per mission, never refilled. Precise single-target hitscan.
+    { id: "antiintel", name: "DISCORD BEAM", type: "special", auto: false, damage: 0, mag: 0, reserve: 0, maxReserve: 0,
+      rpm: 40, reload: 0, spread: 0, adsSpread: 0, pellets: 1, range: 320, color: 0x66ff88, recoil: 0.01, kick: 0.05,
+      charmTime: 12, maxCharges: 3 },
   ];
 
   function WeaponSystem() {
@@ -36,6 +47,7 @@
     this.recoilPitch = 0; this.kickZ = 0; this.bob = 0;
     this.group = null; this.viewModels = []; this.muzzle = null; this.muzzleT = 0;
     this.heat = 0; this.overheated = false; this.beamFiring = false;
+    this.antiCharges = 3;   // DISCORD BEAM charges — per mission, not refillable
   }
 
   WeaponSystem.prototype.isBeam = function () { return this.def().type === "beam"; };
@@ -68,9 +80,18 @@
     this.cooldown = 0; this.reloadT = 0; this.reloading = false;
     this.recoilPitch = 0; this.kickZ = 0; this.bob = 0;
     this.heat = 0; this.overheated = false; this.beamFiring = false;
+    // Refresh the anti-intel charges for the new mission (respecting upgrades).
+    var aidx = this._defIndexById("antiintel");
+    this.antiCharges = aidx >= 0 ? (this.effDefs[aidx].maxCharges || 3) : 3;
     this._rebuild();
     this._show();   // sync HUD weapon name / ammo / heat-bar visibility
   };
+
+  WeaponSystem.prototype._defIndexById = function (id) {
+    for (var i = 0; i < this.effDefs.length; i++) if (this.effDefs[i].id === id) return i;
+    return -1;
+  };
+  WeaponSystem.prototype.isSpecial = function () { return this.def().type === "special"; };
 
   WeaponSystem.prototype._defIndex = function () { return this.loadout[this.current]; };
   WeaponSystem.prototype.def = function () { return this.effDefs[this._defIndex()]; };
@@ -113,13 +134,18 @@
     if (d.type === "sniper") {
       var scope = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4, 12), bodyMat);
       scope.rotation.x = Math.PI / 2; scope.position.set(0, 0.14, -bodyLen * 0.4); g.add(scope);
-    } else if (d.type === "plasma" || d.type === "beam") {
+    } else if (d.type === "plasma" || d.type === "beam" || d.type === "special") {
       var emitter = new THREE.Mesh(new THREE.SphereGeometry(d.type === "beam" ? 0.08 : 0.11, 12, 12), accentMat);
       emitter.position.set(0, 0.02, -bodyLen * 1.05); g.add(emitter);
-      if (d.type === "beam") {
+      if (d.type === "beam" || d.type === "special") {
         var prong = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, bodyLen * 0.5, 6), accentMat);
         prong.rotation.x = Math.PI / 2; prong.position.set(0, 0.08, -bodyLen); g.add(prong);
       }
+    } else if (d.type === "launcher") {
+      var drum = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.16, 8), accentMat);
+      drum.rotation.z = Math.PI / 2; drum.position.set(0, 0, -bodyLen * 0.4); g.add(drum);
+      var mouth = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.22, 10), bodyMat);
+      mouth.rotation.x = Math.PI / 2; mouth.position.set(0, 0.02, -bodyLen * 1.05); g.add(mouth);
     }
 
     var mflMat = new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -138,6 +164,7 @@
     this.muzzle = this.viewModels[di] ? this.viewModels[di].userData.muzzle : null;
     G.hud.setWeapon(this.def().name);
     if (this.isBeam()) { G.hud.setAmmoText("∞", ""); G.hud.showHeat(true); G.hud.setHeat(this.heat, this.overheated); }
+    else if (this.isSpecial()) { G.hud.setAmmoText(this.antiCharges, ""); G.hud.showHeat(false); }
     else { G.hud.setAmmo(this.cur().mag, this.cur().reserve); G.hud.showHeat(false); }
     G.hud.setReloading(false);
   };
@@ -162,7 +189,23 @@
 
   WeaponSystem.prototype.tryFire = function () {
     if (this.reloading || this.cooldown > 0) return null;
-    var d = this.def(), s = this.cur();
+    var d = this.def();
+
+    // DISCORD BEAM — charge-limited, precise single shot that charms (no mag).
+    if (d.type === "special") {
+      if (this.antiCharges <= 0) { G.audio.empty(); this.cooldown = 0.25; return null; }
+      this.antiCharges--;
+      this.cooldown = 60 / d.rpm;
+      this.recoilPitch += d.recoil; this.kickZ = d.kick; this.muzzleT = 0.05;
+      if (this.muzzle) { this.muzzle.material.opacity = 1; this.muzzle.rotation.z = Math.random() * Math.PI; }
+      G.audio.warp();
+      G.hud.setAmmoText(this.antiCharges, "");
+      G.hud.crosshairKick();
+      var pdir = new THREE.Vector3(0, 0, -1); // perfectly precise
+      return { shots: [pdir], charm: true, charmTime: d.charmTime || 12, range: d.range, type: d.type };
+    }
+
+    var s = this.cur();
     if (s.mag <= 0) { G.audio.empty(); this.cooldown = 0.25; return null; }
     s.mag--;
     this.cooldown = 60 / d.rpm;
@@ -176,10 +219,13 @@
     this.recoilPitch += d.recoil * (this.ads ? 0.5 : 1);
     this.kickZ = d.kick; this.muzzleT = 0.05;
     if (this.muzzle) { this.muzzle.material.opacity = 1; this.muzzle.rotation.z = Math.random() * Math.PI; }
-    G.audio.shoot(d.type === "plasma" ? "shotgun" : d.type);
+    G.audio.shoot(d.type === "plasma" || d.type === "launcher" ? "shotgun" : d.type);
     G.hud.setAmmo(s.mag, s.reserve); G.hud.crosshairKick();
     if (s.mag === 0) this.startReload();
-    return { shots: shots, damage: d.damage, range: d.range, type: d.type, projectile: d.type === "plasma", blast: d.blast || 0 };
+    return {
+      shots: shots, damage: d.damage, range: d.range, type: d.type,
+      projectile: d.type === "plasma", launcher: d.type === "launcher", blast: d.blast || 0,
+    };
   };
 
   WeaponSystem.prototype.addAmmo = function (frac) {

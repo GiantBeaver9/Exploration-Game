@@ -224,10 +224,44 @@
     var origin = this.camera.getWorldPosition(new THREE.Vector3());
     var quat = this.camera.getWorldQuaternion(new THREE.Quaternion());
 
+    // DISCORD BEAM: precise single hitscan that turns an alien against its kind.
+    if (shot.charm) {
+      var cdir = shot.shots[0].clone().applyQuaternion(quat).normalize();
+      this.raycaster.set(origin, cdir); this.raycaster.far = shot.range;
+      var cHit = this.raycaster.intersectObjects(G.enemies.hitMeshes, false);
+      var cWall = this.raycaster.intersectObjects(G.world.blockers, true);
+      var wallD = cWall.length ? cWall[0].distance : Infinity;
+      var endPt = origin.clone().addScaledVector(cdir, shot.range);
+      if (cHit.length && cHit[0].distance < wallD) {
+        var target = cHit[0].object.userData.enemyRef;
+        endPt = cHit[0].point;
+        if (target && !target.boss) {
+          G.enemies.charm(target, shot.charmTime);
+          G.hud.hitmarker(false);
+          G.hud.toast("TARGET TURNED", target.def.name + " now fights for you");
+        } else if (target && target.boss) {
+          G.hud.toast("IMMUNE", "The boss resists mind-control");
+        }
+      } else {
+        G.hud.toast("MISSED", "Discord charge wasted — aim precisely");
+      }
+      this._drawBeam(origin.clone().addScaledVector(cdir, 0.6), endPt, 0x66ff88);
+      var self = this; clearTimeout(this._chBeamT);
+      this._chBeamT = setTimeout(function () { self._hideBeam(); }, 140);
+      return;
+    }
+
     // Plasma launcher: spawn a travelling explosive projectile instead of hitscan
     if (shot.projectile) {
       var pdir = shot.shots[0].clone().applyQuaternion(quat).normalize();
       this._spawnPlasma(origin, pdir, shot.damage, shot.blast || 7);
+      return;
+    }
+
+    // Grenade launcher: lob an arcing explosive round
+    if (shot.launcher) {
+      var gdir = shot.shots[0].clone().applyQuaternion(quat).normalize();
+      this._spawnGLRound(origin, gdir, shot.damage, shot.blast || 9);
       return;
     }
 
@@ -267,7 +301,7 @@
     }
   };
 
-  // ---------------- Plasma projectiles ----------------
+  // ---------------- Player explosive projectiles (plasma / grenade launcher) ----------------
   Player.prototype._spawnPlasma = function (origin, dir, damage, blast) {
     var geo = new THREE.SphereGeometry(0.35, 12, 12);
     var mat = new THREE.MeshBasicMaterial({ color: 0xcc88ff });
@@ -275,19 +309,34 @@
     mesh.position.copy(origin);
     G.game.scene.add(mesh);
     var light = new THREE.PointLight(0xaa66ff, 1.5, 12); mesh.add(light);
-    this.projObjs.push({ mesh: mesh, dir: dir.clone(), speed: 90, damage: damage, blast: blast, life: 4 });
+    this.projObjs.push({ mesh: mesh, vel: dir.clone().multiplyScalar(90), damage: damage, blast: blast, life: 4, gravity: false, color: 0xaa66ff });
+  };
+
+  // Grenade-launcher round: arcs under gravity, explodes on impact/ground/fuse.
+  Player.prototype._spawnGLRound = function (origin, dir, damage, blast) {
+    var geo = new THREE.SphereGeometry(0.3, 10, 10);
+    var mat = new THREE.MeshStandardMaterial({ color: 0x224422, emissive: 0x88ff55, emissiveIntensity: 0.5 });
+    var mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(origin).addScaledVector(dir, 0.6);
+    G.game.scene.add(mesh);
+    var vel = dir.clone().multiplyScalar(48); vel.y += 6; // launch arc
+    this.projObjs.push({ mesh: mesh, vel: vel, damage: damage, blast: blast, life: 4, gravity: true, spin: true, color: 0x88ff55 });
   };
 
   Player.prototype._updateProjectiles = function (dt) {
+    var grav = (G.world.planet ? G.world.planet.gravity : 22);
     for (var i = this.projObjs.length - 1; i >= 0; i--) {
       var p = this.projObjs[i];
-      var step = p.speed * dt;
+      if (p.gravity) p.vel.y -= grav * dt;
       var from = p.mesh.position.clone();
-      p.mesh.position.addScaledVector(p.dir, step);
+      var stepVec = p.vel.clone().multiplyScalar(dt);
+      var step = stepVec.length() || 0.001;
+      var dir = stepVec.clone().normalize();
+      p.mesh.position.add(stepVec);
       p.life -= dt;
+      if (p.spin) { p.mesh.rotation.x += dt * 8; p.mesh.rotation.z += dt * 6; }
 
-      // check collision along this step against enemies / nests / walls / ground
-      this.raycaster.set(from, p.dir);
+      this.raycaster.set(from, dir);
       this.raycaster.far = step + 0.5;
       var hit = null;
       var eH = this.raycaster.intersectObjects(G.enemies.hitMeshes, false);
@@ -297,8 +346,8 @@
       [eH[0], nH[0], bH[0]].forEach(function (h) { if (h && h.distance < best) { best = h.distance; hit = h; } });
 
       var groundY = G.world.groundHeight(p.mesh.position.x, p.mesh.position.z);
-      if (hit) { this._plasmaExplode(hit.point, p.damage, p.blast); this._killProj(i); continue; }
-      if (p.mesh.position.y <= groundY || p.life <= 0) { this._plasmaExplode(p.mesh.position.clone(), p.damage, p.blast); this._killProj(i); continue; }
+      if (hit) { this._plasmaExplode(hit.point, p.damage, p.blast, p.color); this._killProj(i); continue; }
+      if (p.mesh.position.y <= groundY || p.life <= 0) { this._plasmaExplode(p.mesh.position.clone(), p.damage, p.blast, p.color); this._killProj(i); continue; }
     }
   };
 
@@ -308,9 +357,10 @@
     this.projObjs.splice(i, 1);
   };
 
-  Player.prototype._plasmaExplode = function (pos, damage, radius) {
+  Player.prototype._plasmaExplode = function (pos, damage, radius, color) {
+    color = color || 0xaa66ff;
     G.audio.explosion();
-    G.enemies._burst(pos, 0xaa66ff, 24);
+    G.enemies._burst(pos, color, 24);
     var list = G.enemies.enemies.slice();
     for (var i = 0; i < list.length; i++) {
       var e = list[i]; if (e.dead) continue;
@@ -321,7 +371,7 @@
       }
     }
     G.game.splashNests(pos, radius, damage * 0.7);
-    var light = new THREE.PointLight(0xaa66ff, 6, 30); light.position.copy(pos); G.game.scene.add(light);
+    var light = new THREE.PointLight(color, 6, 30); light.position.copy(pos); G.game.scene.add(light);
     setTimeout(function () { G.game.scene.remove(light); }, 140);
   };
 

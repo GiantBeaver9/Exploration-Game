@@ -24,6 +24,9 @@
     rail:    { unlock: 2200, order: 3 },
     plasma:  { unlock: 3200, order: 4 },
     phaser:  { unlock: 4200, order: 5 },
+    autosg:  { unlock: 2600, order: 6 },
+    gl:      { unlock: 3600, order: 7 },
+    antiintel: { unlock: 5200, order: 8 },
   };
   var UPGRADE_TRACKS = ["damage", "capacity", "handling"];
   var UPGRADE_COST = [400, 800, 1500]; // cost per rank (rank 1..3)

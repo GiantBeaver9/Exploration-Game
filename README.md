@@ -78,11 +78,16 @@ spend everything in the **Armory** between missions:
 - **8 perks** — Vitality (max armor), Marksman (damage), Fleet-Footed (speed),
   Quickdraw (reload), Bandolier (reserve ammo), Nano-Medic (regen),
   Demolitions (grenades), Leech Field (heal on kill).
-- **6 weapons** — Pulse Rifle, Scatter Gun, Needler SMG, Railgun, the explosive
-  Nova Lance plasma launcher, and the **Arc Phaser** — a continuous energy beam
-  you hold to melt targets, with a heat gauge that **overheats** instead of
-  reloading. Unlock with credits, then upgrade each along **Damage / Mag Size /
-  Handling** tracks.
+- **9 weapons** — Pulse Rifle, Scatter Gun, Needler SMG, Railgun, the explosive
+  Nova Lance plasma launcher, the **Arc Phaser** (a continuous beam with a
+  heat/overheat gauge instead of reloading), the full-auto **Riot Shotgun**, the
+  **Thumper GL** grenade launcher (arcing explosive rounds), and the **Discord
+  Beam** (see below). Unlock with credits, then upgrade each along **Damage /
+  Mag Size / Handling** tracks.
+- **The Discord Beam** — an *anti-intelligence* weapon that turns an alien
+  against its own kind: the struck enemy fights for you and other aliens swarm
+  it. Only **3 precise charges per mission** — a clean miss still burns a charge,
+  so aim carefully.
 - **4 difficulty tiers** — Recruit → Soldier → Veteran → Legend, scaling enemy
   health, damage, and rewards.
 
@@ -90,7 +95,7 @@ spend everything in the **Armory** between missions:
 
 ## 👾 Enemies
 
-Twelve hostile types plus five bosses, drawn from each world's pool:
+Fifteen hostile types plus five bosses, drawn from each world's pool:
 
 - **Skitter Drone** — fast melee flyer
 - **Void Trooper** — ranged
@@ -105,8 +110,13 @@ Twelve hostile types plus five bosses, drawn from each world's pool:
   armor over time. You can still aim and fire — **kill it to break free.**
 - **Revenant** — splits into two Stalkers when it dies
 - **Arc Wisp** — tiny, blisteringly fast erratic flyer
+- **Jiggler** — a wobbling blob that rushes you
+- **Digger** — burrows underground to close the gap; slower and **untargetable**
+  while under, surfacing 2–3s later right on top of you
+- **Night Nibbler** — tiny ground swarmers that spawn in packs and rush to eat you
 
 ![Psion mind-lock](docs/psion.png)
+![Discord Beam charm](docs/discord-charm.png)
 ![Arc Phaser beam](docs/phaser.png)
 
 ## ⚔️ Combat depth

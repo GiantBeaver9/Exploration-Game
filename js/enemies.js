@@ -43,6 +43,18 @@
     // ---- Arc Wisp: fast, erratic flyer. ----
     wisp:    { hp: 30,  speed: 13,  dmg: 12, range: 2.2, melee: true,  hover: 2.6, size: 0.6,
                color: 0xffee66, eye: 0xffffff, score: 150, xp: 12, name: "ARC WISP" },
+    // ---- Jiggler: a wobbling blob that rushes the player. ----
+    jiggler: { hp: 70,  speed: 6.5, dmg: 14, range: 2.4, melee: true,  hover: 0,   size: 1.1,
+               color: 0x55dd99, eye: 0xffffff, score: 160, xp: 14, name: "JIGGLER" },
+    // ---- Digger: burrows underground to close the gap. Untargetable and
+    //      slower while under, surfacing 2-3s later, right next to you. ----
+    digger:  { hp: 110, speed: 6.0, dmg: 22, range: 2.8, melee: true,  hover: 0,   size: 1.1,
+               color: 0x9c7b4a, eye: 0xffcc66, score: 240, xp: 22, name: "DIGGER",
+               burrow: { under: 2.6, cd: 5.0, underSpeed: 0.6 } },
+    // ---- Night Nibbler: tiny ground swarmer — spawns in packs and rushes to
+    //      eat the player. Individually weak, dangerous in numbers. ----
+    nibbler: { hp: 16,  speed: 11,  dmg: 5,  range: 1.8, melee: true,  hover: 0,   size: 0.5,
+               color: 0x2e3f52, eye: 0xff5555, score: 60,  xp: 5,  name: "NIGHT NIBBLER", swarm: 4 },
   };
 
   var BOSSES = {
@@ -111,7 +123,12 @@
       var dist = G.util.rand(42, 92);
       var x = G.util.clamp(playerPos.x + Math.cos(ang) * dist, -G.world.groundSize + 6, G.world.groundSize - 6);
       var z = G.util.clamp(playerPos.z + Math.sin(ang) * dist, -G.world.groundSize + 6, G.world.groundSize - 6);
-      self.spawn(type, x, z, mission.tier || 1);
+      // Swarmers (nibblers) arrive as a small pack around the point
+      var swarm = TYPES[type].swarm || 1;
+      for (var k = 0; k < swarm; k++) {
+        var ox = k ? G.util.rand(-5, 5) : 0, oz = k ? G.util.rand(-5, 5) : 0;
+        self.spawn(type, x + ox, z + oz, mission.tier || 1);
+      }
     });
     this._rebuildHitMeshes();
     return this.enemies.filter(function (e) { return !e.isAdd; }).length;
@@ -199,6 +216,41 @@
         group.add(leg2);
       }
       hitbox = bulb;
+    } else if (type === "jiggler") {
+      var blob = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 1), bodyMat);
+      blob.scale.set(1.1, 0.85, 1.1); blob.position.y = s; group.add(blob);
+      var je1 = new THREE.Mesh(new THREE.SphereGeometry(s * 0.22, 8, 8), eyeMat); je1.position.set(-s * 0.3, s * 1.15, s * 0.7); group.add(je1);
+      var je2 = new THREE.Mesh(new THREE.SphereGeometry(s * 0.22, 8, 8), eyeMat); je2.position.set(s * 0.3, s * 1.15, s * 0.7); group.add(je2);
+      group.userData.blob = blob;
+      hitbox = blob;
+    } else if (type === "digger") {
+      var dbody = new THREE.Mesh(new THREE.SphereGeometry(s, 10, 8), bodyMat);
+      dbody.scale.set(1, 0.7, 1.3); dbody.position.y = s * 0.7; group.add(dbody);
+      var snout = new THREE.Mesh(new THREE.ConeGeometry(s * 0.5, s * 1.0, 8), bodyMat);
+      snout.rotation.x = Math.PI / 2; snout.position.set(0, s * 0.7, s * 1.1); group.add(snout);
+      var de = new THREE.Mesh(new THREE.SphereGeometry(s * 0.18, 8, 8), eyeMat); de.position.set(0, s * 0.95, s * 0.9); group.add(de);
+      // claws
+      for (var cc = -1; cc <= 1; cc += 2) {
+        var claw = new THREE.Mesh(new THREE.ConeGeometry(s * 0.18, s * 0.6, 5), eyeMat);
+        claw.rotation.x = Math.PI / 2; claw.position.set(cc * s * 0.4, s * 0.4, s * 1.3); group.add(claw);
+      }
+      // dirt mound shown while burrowing (hidden by default)
+      var mound = new THREE.Mesh(new THREE.ConeGeometry(s * 1.4, s * 0.9, 8),
+        new THREE.MeshStandardMaterial({ color: def.color, roughness: 1, flatShading: true }));
+      mound.rotation.x = Math.PI; mound.position.y = s * 0.45; mound.visible = false; group.add(mound);
+      group.userData.mound = mound; group.userData.diggerBody = [dbody, snout, de];
+      hitbox = dbody;
+    } else if (type === "nibbler") {
+      var nb = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 0), bodyMat);
+      nb.scale.set(1.2, 0.8, 1.3); nb.position.y = s * 0.6; group.add(nb);
+      var ne1 = new THREE.Mesh(new THREE.SphereGeometry(s * 0.2, 6, 6), eyeMat); ne1.position.set(-s * 0.28, s * 0.75, s * 0.7); group.add(ne1);
+      var ne2 = new THREE.Mesh(new THREE.SphereGeometry(s * 0.2, 6, 6), eyeMat); ne2.position.set(s * 0.28, s * 0.75, s * 0.7); group.add(ne2);
+      for (var nl = -1; nl <= 1; nl += 2) {
+        var nleg = new THREE.Mesh(new THREE.BoxGeometry(s * 0.14, s * 0.5, s * 0.14), bodyMat);
+        nleg.position.set(nl * s * 0.5, s * 0.25, 0); group.add(nleg);
+      }
+      group.userData.legs = group.children.slice(-2);
+      hitbox = nb;
     } else {
       // Bipeds: trooper, brute, sentinel, stalker
       var torso = new THREE.Mesh(new THREE.BoxGeometry(s * 1.1, s * 1.4, s * 0.7), bodyMat);
@@ -231,7 +283,8 @@
       x: x, z: z, attackCd: Math.random() * (def.shootCd || 1),
       hover: def.hover, radius: def.size * 0.9, walk: Math.random() * 10,
       dead: false, tier: tier || 1, isAdd: false, elite: false, boss: null,
-      arm: 0,
+      arm: 0, charmed: false, charmT: 0,
+      underground: false, burrowState: "surface", burrowCd: G.util.rand(2, 4),
     };
     hitbox.userData.enemyRef = enemy;
     this.enemies.push(enemy);
@@ -299,7 +352,74 @@
   };
 
   EnemyManager.prototype._rebuildHitMeshes = function () {
-    this.hitMeshes = this.enemies.filter(function (e) { return !e.dead; }).map(function (e) { return e.hitbox; });
+    // Burrowed diggers are underground and cannot be shot.
+    this.hitMeshes = this.enemies.filter(function (e) { return !e.dead && !e.underground; }).map(function (e) { return e.hitbox; });
+  };
+
+  // ---- Anti-intelligence (Discord Beam) charm ----
+  EnemyManager.prototype.charm = function (enemy, duration) {
+    if (!enemy || enemy.dead || enemy.boss) return;
+    enemy.charmed = true;
+    enemy.charmT = duration || 12;
+    // tint it friendly-green
+    if (enemy.hitbox && enemy.hitbox.material && enemy.hitbox.material.emissive) {
+      enemy._origEmissive = enemy.hitbox.material.emissive.getHex();
+      enemy.hitbox.material.emissive.setHex(0x33ff66);
+      enemy.hitbox.material.emissiveIntensity = 0.6;
+    }
+    if (!enemy._charmAura) {
+      var aura = new THREE.Mesh(new THREE.TorusGeometry(enemy.def.size * 1.5, 0.09, 8, 20),
+        new THREE.MeshBasicMaterial({ color: 0x33ff66 }));
+      aura.rotation.x = Math.PI / 2; aura.position.y = enemy.def.size * 1.2;
+      enemy.group.add(aura); enemy._charmAura = aura;
+    }
+    G.audio.pickup();
+  };
+  EnemyManager.prototype._uncharm = function (enemy) {
+    enemy.charmed = false; enemy.charmT = 0;
+    if (enemy.hitbox && enemy.hitbox.material && enemy.hitbox.material.emissive) {
+      enemy.hitbox.material.emissive.setHex(enemy._origEmissive || 0x000000);
+      enemy.hitbox.material.emissiveIntensity = enemy.elite ? 0.3 : 0;
+    }
+    if (enemy._charmAura) { enemy.group.remove(enemy._charmAura); enemy._charmAura.geometry.dispose(); enemy._charmAura.material.dispose(); enemy._charmAura = null; }
+  };
+
+  // Nearest live enemy to `e` (optionally excluding charmed ones), skipping bosses.
+  EnemyManager.prototype._nearestOther = function (e, excludeCharmed) {
+    var best = null, bd = Infinity;
+    for (var i = 0; i < this.enemies.length; i++) {
+      var o = this.enemies[i];
+      if (o === e || o.dead || o.boss) continue;
+      if (excludeCharmed && o.charmed) continue;
+      var dx = o.x - e.x, dz = o.z - e.z, d = dx * dx + dz * dz;
+      if (d < bd) { bd = d; best = o; }
+    }
+    return best;
+  };
+  // Nearest charmed enemy within range (normal foes get distracted by it).
+  EnemyManager.prototype._nearestCharmed = function (e, range) {
+    var best = null, bd = range * range;
+    for (var i = 0; i < this.enemies.length; i++) {
+      var o = this.enemies[i];
+      if (o === e || o.dead || !o.charmed) continue;
+      var dx = o.x - e.x, dz = o.z - e.z, d = dx * dx + dz * dz;
+      if (d < bd) { bd = d; best = o; }
+    }
+    return best;
+  };
+  // Who is this enemy currently fighting? (player, or another alien via charm)
+  EnemyManager.prototype._resolveTarget = function (e, playerPos) {
+    if (e.charmed) {
+      var t = this._nearestOther(e, true);
+      if (t) return { x: t.x, z: t.z, isPlayer: false, ref: t };
+      return { x: playerPos.x, z: playerPos.z, isPlayer: true };
+    }
+    // Psion/Healer keep their player-centric abilities; others get distracted.
+    if (e.type !== "psion" && e.type !== "healer") {
+      var c = this._nearestCharmed(e, 26);
+      if (c) return { x: c.x, z: c.z, isPlayer: false, ref: c };
+    }
+    return { x: playerPos.x, z: playerPos.z, isPlayer: true };
   };
 
   // amount already includes weapon/perk mult. dir = incoming shot direction.
@@ -387,23 +507,64 @@
     this._shootProj(from, dir, enemy.def.projSpeed || 55, this._scaleDmg(enemy.def.dmg), enemy.def.projColor, enemy.def.projGravity, enemy.def.splash);
   };
 
-  EnemyManager.prototype._bomberBlow = function (enemy, playerPos, onDamage) {
+  EnemyManager.prototype._bomberBlow = function (enemy, tgt, hurt) {
     var pos = enemy.group.position.clone();
     this._burst(pos, 0xffaa33, 30);
     G.audio.explosion();
     var r = enemy.def.bomb.radius;
-    var dx = playerPos.x - pos.x, dz = playerPos.z - pos.z;
+    var dx = tgt.x - pos.x, dz = tgt.z - pos.z;
     var d = Math.sqrt(dx * dx + dz * dz);
-    if (d < r) onDamage(this._scaleDmg(enemy.def.dmg) * (1 - d / r));
+    if (d < r) hurt(this._scaleDmg(enemy.def.dmg) * (1 - d / r));
     var light = new THREE.PointLight(0xffaa33, 6, 26); light.position.copy(pos); this.scene.add(light);
     var self = this; setTimeout(function () { self.scene.remove(light); }, 140);
     this._kill(enemy);
+  };
+
+  // ---- Digger: burrow underground to close distance safely, then surface ----
+  EnemyManager.prototype._updateDigger = function (e, dt, dist, nx, nz, sepx, sepz, hurt) {
+    var bd = e.def.burrow;
+    if (e.burrowState === "under") {
+      // slower while burrowed, untargetable, tunnels straight toward the target
+      e.x += nx * e.def.speed * bd.underSpeed * dt;
+      e.z += nz * e.def.speed * bd.underSpeed * dt;
+      e.burrowT -= dt;
+      if (e.burrowT <= 0) this._diggerSurface(e);
+    } else {
+      if (dist > e.def.range) { e.x += (nx * e.def.speed + sepx * 2) * dt; e.z += (nz * e.def.speed + sepz * 2) * dt; }
+      else { e.attackCd -= dt; if (e.attackCd <= 0) { e.attackCd = 1.0; hurt(this._scaleDmg(e.def.dmg)); } }
+      e.burrowCd -= dt;
+      if (e.burrowCd <= 0 && dist > 7) this._diggerBurrow(e, bd.under);
+    }
+  };
+  EnemyManager.prototype._diggerBurrow = function (e, dur) {
+    e.underground = true; e.burrowState = "under"; e.burrowT = dur;
+    if (e.group.userData.diggerBody) e.group.userData.diggerBody.forEach(function (m) { m.visible = false; });
+    if (e.group.userData.mound) e.group.userData.mound.visible = true;
+    this._burst(e.group.position, e.def.color, 12);
+    G.audio.hit();
+    this._rebuildHitMeshes();
+  };
+  EnemyManager.prototype._diggerSurface = function (e) {
+    e.underground = false; e.burrowState = "surface"; e.burrowCd = e.def.burrow.cd; e.attackCd = 0.4;
+    if (e.group.userData.diggerBody) e.group.userData.diggerBody.forEach(function (m) { m.visible = true; });
+    if (e.group.userData.mound) e.group.userData.mound.visible = false;
+    this._burst(e.group.position, e.def.color, 16);
+    G.audio.hit();
+    this._rebuildHitMeshes();
   };
 
   // ---- Psion: channel a mind-beam that roots + drains the player ----
   EnemyManager.prototype._updatePsion = function (e, dt, playerPos, dist, nx, nz, sepx, sepz) {
     if (e.channel === undefined) { e.channel = 0; e.channelCd = e.def.channel.cd * 0.6; e.windup = 0; }
     var ch = e.def.channel;
+
+    // A charmed Psion stops channeling the player and just drifts toward its foes.
+    if (e.charmed) {
+      var t = this._nearestOther(e, true);
+      if (t) { var ddx = t.x - e.x, ddz = t.z - e.z, dd = Math.sqrt(ddx * ddx + ddz * ddz) || 1; e.x += ddx / dd * e.def.speed * dt; e.z += ddz / dd * e.def.speed * dt; }
+      if (e.channel > 0) { e.channel = 0; this._clearPsionBeam(e); G.player.releaseMindLock(); }
+      return;
+    }
 
     if (e.channel > 0) {
       // Channeling: hold position, telegraph then drain.
@@ -469,11 +630,11 @@
     for (i = 0; i < this.enemies.length; i++) {
       e = this.enemies[i];
       if (e.dead) continue;
-      var dx = playerPos.x - e.x, dz = playerPos.z - e.z;
-      var dist = Math.sqrt(dx * dx + dz * dz) || 0.0001;
-      var nx = dx / dist, nz = dz / dist;
 
-      // separation
+      // charm countdown (Discord Beam)
+      if (e.charmed) { e.charmT -= dt; if (e.charmT <= 0) this._uncharm(e); }
+
+      // separation from other enemies
       var sepx = 0, sepz = 0;
       for (var j = 0; j < this.enemies.length; j++) {
         if (j === i) continue; var o = this.enemies[j]; if (o.dead) continue;
@@ -481,40 +642,50 @@
         if (od < 9 && od > 0.001) { var d2 = Math.sqrt(od); sepx += ox / d2; sepz += oz / d2; }
       }
 
+      // Who is this enemy fighting? (player by default; another alien if charmed/distracted)
+      var tgt = this._resolveTarget(e, playerPos);
+      var dx = tgt.x - e.x, dz = tgt.z - e.z;
+      var dist = Math.sqrt(dx * dx + dz * dz) || 0.0001;
+      var nx = dx / dist, nz = dz / dist;
+      var self = this;
+      var hurt = function (dmg) {
+        if (tgt.isPlayer) onDamage(dmg);
+        else if (tgt.ref && !tgt.ref.dead) { var r = self.damage(tgt.ref, dmg, tgt.ref.group.position, null, true); if (r.killed) G.game.onKill(tgt.ref, false); }
+      };
+
       if (e.boss) { this._updateBoss(e, dt, playerPos, dist, nx, nz, onDamage); }
       else if (e.type === "healer") {
-        // hover, keep distance, heal allies
         if (dist < 20) { e.x += (-nx * e.def.speed + sepx * 2) * dt; e.z += (-nz * e.def.speed + sepz * 2) * dt; }
         else { e.x += (nx * e.def.speed * 0.5 + sepx) * dt; e.z += (nz * e.def.speed * 0.5 + sepz) * dt; }
         e.arm += dt;
-        if (e.arm > 0.5) {
+        if (e.arm > 0.5 && !e.charmed) {
           e.arm = 0;
           for (var h = 0; h < this.enemies.length; h++) {
-            var a = this.enemies[h]; if (a === e || a.dead || a.boss) continue;
+            var a = this.enemies[h]; if (a === e || a.dead || a.boss || a.charmed) continue;
             var hdx = a.x - e.x, hdz = a.z - e.z;
-            if (hdx * hdx + hdz * hdz < e.def.heal.radius * e.def.heal.radius) {
-              a.hp = Math.min(a.maxHp, a.hp + e.def.heal.rate * 0.5);
-            }
+            if (hdx * hdx + hdz * hdz < e.def.heal.radius * e.def.heal.radius) a.hp = Math.min(a.maxHp, a.hp + e.def.heal.rate * 0.5);
           }
         }
         if (e.group.userData.ring) e.group.userData.ring.rotation.z += dt * 2;
+      } else if (e.type === "digger") {
+        this._updateDigger(e, dt, dist, nx, nz, sepx, sepz, hurt);
       } else if (e.type === "bomber") {
         e.x += (nx * e.def.speed + sepx * 2) * dt; e.z += (nz * e.def.speed + sepz * 2) * dt;
         if (e.group.userData.glow) e.group.userData.glow.material.opacity = 0.35 + Math.abs(Math.sin(now * 8)) * 0.4;
-        if (dist <= e.def.range) { this._bomberBlow(e, playerPos, onDamage); continue; }
+        if (dist <= e.def.range) { this._bomberBlow(e, tgt, hurt); continue; }
       } else if (e.type === "psion") {
         this._updatePsion(e, dt, playerPos, dist, nx, nz, sepx, sepz);
       } else if (e.def.stationary) {
-        // turret: no move, just aim & fire
         e.attackCd -= dt;
-        if (e.attackCd <= 0 && dist <= e.def.range) { e.attackCd = e.def.shootCd; this._enemyShoot(e, playerPos); }
+        if (e.attackCd <= 0 && dist <= e.def.range) { e.attackCd = e.def.shootCd; if (tgt.isPlayer) this._enemyShoot(e, playerPos); else hurt(this._scaleDmg(e.def.dmg)); }
         if (e.group.userData.barrel) e.group.userData.barrel.position.z = e.def.size * 0.4;
       } else if (e.def.melee) {
         if (dist > e.def.range) {
-          var jitter = (e.type === "stalker" || e.type === "wisp") ? Math.sin(now * 6 + e.id) * (e.type === "wisp" ? 4.5 : 3) : 0;
+          var wob = (e.type === "stalker" || e.type === "wisp" || e.type === "jiggler" || e.type === "nibbler");
+          var jitter = wob ? Math.sin(now * 6 + e.id) * (e.type === "wisp" ? 4.5 : e.type === "jiggler" ? 3.5 : 3) : 0;
           e.x += (nx * e.def.speed + sepx * 2 - nz * jitter * dt) * dt;
           e.z += (nz * e.def.speed + sepz * 2 + nx * jitter * dt) * dt;
-        } else { e.attackCd -= dt; if (e.attackCd <= 0) { e.attackCd = 1.0; onDamage(this._scaleDmg(e.def.dmg)); } }
+        } else { e.attackCd -= dt; if (e.attackCd <= 0) { e.attackCd = e.type === "nibbler" ? 0.6 : 1.0; hurt(this._scaleDmg(e.def.dmg)); } }
       } else {
         // ranged (trooper, spitter, sentinel)
         var pref = 22;
@@ -522,19 +693,25 @@
         else if (dist < pref) { e.x += (-nx * e.def.speed * 0.7 + sepx * 2) * dt; e.z += (-nz * e.def.speed * 0.7 + sepz * 2) * dt; }
         else { e.x += sepx * dt; e.z += sepz * dt; }
         e.attackCd -= dt;
-        if (e.attackCd <= 0 && dist <= e.def.range) { e.attackCd = e.def.shootCd; this._enemyShoot(e, playerPos); }
+        if (e.attackCd <= 0 && dist <= e.def.range) { e.attackCd = e.def.shootCd; if (tgt.isPlayer) this._enemyShoot(e, playerPos); else hurt(this._scaleDmg(e.def.dmg)); }
       }
 
-      if (!e.def.stationary && !e.boss) { var col = G.world.collide(e.x, e.z, e.radius); e.x = col.x; e.z = col.z; }
+      if (!e.def.stationary && !e.boss && !e.underground) { var col = G.world.collide(e.x, e.z, e.radius); e.x = col.x; e.z = col.z; }
 
-      // place + face
+      // place + face (toward current target)
       var gy = G.world.groundHeight(e.x, e.z);
       e.group.position.x = e.x; e.group.position.z = e.z;
       if (e.type === "wisp" && e.group.userData.glow) { e.group.userData.glow.material.opacity = 0.2 + Math.abs(Math.sin(now * 10 + e.id)) * 0.35; e.group.children[0].rotation.y += dt * 6; }
+      if (e.type === "jiggler" && e.group.userData.blob) {
+        var wobs = 1 + Math.sin(now * 12 + e.id) * 0.18;
+        e.group.userData.blob.scale.set(1.1 / wobs, 0.85 * wobs, 1.1 / wobs);
+      }
       if (e.hover) { e.group.position.y = gy + e.hover + Math.sin(now * 3 + e.id) * 0.3; e.group.rotation.y = Math.atan2(dx, dz); e.group.rotation.x = Math.sin(now * 8 + e.id) * 0.08; }
       else {
         e.group.position.y = gy; e.group.rotation.y = Math.atan2(dx, dz);
-        if (e.group.userData.legs && !e.def.stationary) {
+        if (e.type === "jiggler") e.group.rotation.z = Math.sin(now * 9 + e.id) * 0.25;
+        if (e.group.userData.mound) e.group.userData.mound.position.y = e.def.size * 0.45 + Math.abs(Math.sin(now * 8 + e.id)) * 0.2;
+        if (e.group.userData.legs && !e.def.stationary && !e.underground) {
           e.walk += dt * e.def.speed * 1.6; var sw = Math.sin(e.walk) * 0.5;
           e.group.userData.legs[0].rotation.x = sw; e.group.userData.legs[1].rotation.x = -sw;
         }

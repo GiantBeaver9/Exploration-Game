@@ -8,6 +8,7 @@
   var WEAPON_NAMES = {
     rifle: "PULSE RIFLE", scatter: "SCATTER GUN", smg: "NEEDLER SMG",
     rail: "RAILGUN", plasma: "NOVA LANCE", phaser: "ARC PHASER",
+    autosg: "RIOT SHOTGUN", gl: "THUMPER GL", antiintel: "DISCORD BEAM",
   };
   var WEAPON_DESC = {
     rifle: "Reliable full-auto. Balanced damage and range.",
@@ -16,6 +17,9 @@
     rail: "One-shot precision. Massive damage, tiny magazine.",
     plasma: "Explosive plasma bolts with splash damage.",
     phaser: "Continuous energy beam — hold to melt. Overheats if held too long; no reload.",
+    autosg: "Full-auto scattergun — 12 pellets a shell, wider and faster than the Scatter Gun.",
+    gl: "Lobs arcing grenade rounds that explode on impact with splash damage.",
+    antiintel: "Anti-intelligence beam: turns an alien against its own kind. Only 3 charges per mission — aim precisely.",
   };
   var TRACK_NAMES = { damage: "DAMAGE", capacity: "MAG SIZE", handling: "HANDLING" };
 
